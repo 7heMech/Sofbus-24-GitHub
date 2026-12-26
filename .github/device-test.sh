@@ -240,6 +240,8 @@ if [ $NETWORK = 1 ]; then
   check "low widget has tiles" "$MINUTES_VIEW" "$UI"
   echo "$UI" | grep -oE '<node [^>]*>' | grep -E 'id/background|arrivals_widget_(refresh|line|minutes|time)"' | grep -oE '(resource-id|bounds)="[^"]*"' | paste - - | head -5
   if grep -qE "$ROW" <<<"$UI"; then fail "low widget has no rows" "$UI"; else pass "low widget has no rows"; fi
+  resize; shot widget-tiles-large
+  check "medium widget has tiles" "$MINUTES_VIEW" "$(screen)"
   resize
   check "high widget has rows again" "$ROW" "$(screen)"
   # Wait for the cache to expire
@@ -266,6 +268,7 @@ if [ $NETWORK = 1 ]; then
   shot widget-metro-dark
   check "typed metro stop in Bulgarian" 'text="[0-9]+ мин"' "$(screen)"
   resize; shot widget-metro-dark-tiles
+  resize; shot widget-metro-dark-tiles-large
 fi
 # Without the flags only the existing task is shown
 adb shell am start -W -f 0x10008000 -n probe.app/.WidgetHost --ez delete true > /dev/null; sleep 5

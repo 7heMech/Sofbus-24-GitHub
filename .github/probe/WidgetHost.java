@@ -16,7 +16,7 @@ import android.widget.FrameLayout;
 
 /**
  * A minimal launcher: binds the widget of Sofbus 24, opens its settings and shows it. A tap
- * on the background changes its height between 200dp and 90dp. With "--ez delete true" all widgets are deleted.
+ * on the background changes its height - 200dp, 90dp, 150dp. With "--ez delete true" all widgets are deleted.
  */
 public class WidgetHost extends Activity {
 
@@ -52,7 +52,7 @@ public class WidgetHost extends Activity {
 
             @Override
             public void onClick(View v) {
-                height = height == 200 ? 90 : 200;
+                height = height == 200 ? 90 : height == 90 ? 150 : 200;
                 params.height = (int) (height * density);
                 view.setLayoutParams(params);
                 view.updateAppWidgetSize(null, 300, height, 300, height);
