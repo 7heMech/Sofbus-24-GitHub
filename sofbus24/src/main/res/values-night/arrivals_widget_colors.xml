@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="arrivals_widget_background">#1F2124</color>
+    <color name="arrivals_widget_text">#F2F3F5</color>
+    <color name="arrivals_widget_secondary_text">#A9ADB3</color>
+</resources>

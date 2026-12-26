@@ -531,6 +531,6 @@
     <string name="automation_plugin_variable_stop_name">Stop names</string>
 
     <!-- Arrivals Widget -->
-    <string name="arrivals_widget_row">%1$s → %2$s · %3$d min (%4$s)</string>
+    <string name="arrivals_widget_minutes">%1$d min</string>
 
 </resources>

@@ -6,7 +6,15 @@ import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import java.text.SimpleDateFormat;
@@ -26,6 +34,11 @@ public class ArrivalsWidget extends AppWidgetProvider {
     static final String KEY_LINE = "line_";
 
     private static final String ARRIVALS_LIMIT = "4";
+
+    /**
+     * The height of the title and 4 rows
+     */
+    private static final int ROWS_MIN_HEIGHT_DP = 170;
 
     /**
      * Get the chosen stops and lines. The id of the widget is added to the keys.
@@ -53,7 +66,9 @@ public class ArrivalsWidget extends AppWidgetProvider {
 
                         // The widget may be updated before the stop is chosen
                         if (stop != null) {
-                            manager.updateAppWidget(widgetId, createViews(context, widgetId, stop, line));
+                            RemoteViews views = createViews(context, widgetId, stop, line);
+                            selectLayout(context, views, manager.getAppWidgetOptions(widgetId));
+                            manager.updateAppWidget(widgetId, views);
                         }
                     }
                 } finally {
@@ -61,6 +76,15 @@ public class ArrivalsWidget extends AppWidgetProvider {
                 }
             }
         }).start();
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int widgetId,
+                                          Bundle options) {
+        // Both layouts are already filled, so there is no need to load the arrivals again
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.arrivals_widget);
+        selectLayout(context, views, options);
+        manager.partiallyUpdateAppWidget(widgetId, views);
     }
 
     @Override
@@ -79,12 +103,21 @@ public class ArrivalsWidget extends AppWidgetProvider {
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.arrivals_widget);
         views.setTextViewText(R.id.arrivals_widget_stop, station.getStatus() == ApiStatus.OK
-                ? String.format("%s (%s)", station.getRows().get(0).getName(),
-                station.getRows().get(0).getNumber()) : stop);
+                ? station.getRows().get(0).getName() : stop);
         views.setTextViewText(R.id.arrivals_widget_refresh,
                 new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date()));
-        views.setTextViewText(R.id.arrivals_widget_text, arrivals.getStatus() == ApiStatus.OK
-                ? getRows(context, arrivals) : arrivals.getMessage());
+        views.setTextViewText(R.id.arrivals_widget_text, arrivals.getMessage());
+        views.setViewVisibility(R.id.arrivals_widget_text,
+                arrivals.getStatus() == ApiStatus.OK ? View.GONE : View.VISIBLE);
+
+        views.removeAllViews(R.id.arrivals_widget_rows);
+        views.removeAllViews(R.id.arrivals_widget_tiles);
+        for (Arrival arrival : arrivals.getRows()) {
+            views.addView(R.id.arrivals_widget_rows,
+                    createArrivalView(context, R.layout.arrivals_widget_row, arrival));
+            views.addView(R.id.arrivals_widget_tiles,
+                    createArrivalView(context, R.layout.arrivals_widget_tile, arrival));
+        }
 
         Uri.Builder link = Uri.parse("sofbus24://stop/" + stop).buildUpon();
         if (line != null) {
@@ -102,21 +135,62 @@ public class ArrivalsWidget extends AppWidgetProvider {
     }
 
     /**
-     * Get the arrivals, one per line. The time is also shown, because the minutes are correct
-     * only at the moment of the update.
+     * Show the arrivals as rows if there is enough height and as tiles if there isn't
      */
-    private static String getRows(Context context, ApiResult<Arrival> arrivals) {
-        // The language of the application may differ from the system one
-        AppAutomationSource source = new AppAutomationSource(context);
+    private static void selectLayout(Context context, RemoteViews views, Bundle options) {
+        // The maximum height is the one in portrait orientation
+        boolean isPortrait = context.getResources().getConfiguration().orientation
+                != Configuration.ORIENTATION_LANDSCAPE;
+        int height = options.getInt(isPortrait ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
 
-        StringBuilder rows = new StringBuilder();
-        for (Arrival arrival : arrivals.getRows()) {
-            rows.append(rows.length() == 0 ? "" : "\n").append(source.getText(
-                    R.string.arrivals_widget_row, arrival.getLine(), arrival.getDirection(),
-                    arrival.getMinutes(), arrival.getTime()));
+        // Some launchers don't set the height
+        boolean isTall = height == 0 || height >= ROWS_MIN_HEIGHT_DP;
+        views.setViewVisibility(R.id.arrivals_widget_rows, isTall ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.arrivals_widget_tiles, isTall ? View.GONE : View.VISIBLE);
+    }
+
+    /**
+     * Fill a row or a tile (it is the same, but without the direction)
+     */
+    private static RemoteViews createArrivalView(Context context, int layoutId, Arrival arrival) {
+        // The language of the application may differ from the system one
+        SpannableString minutes = new SpannableString(new AppAutomationSource(context)
+                .getText(R.string.arrivals_widget_minutes, arrival.getMinutes()));
+        int digits = String.valueOf(arrival.getMinutes()).length();
+        minutes.setSpan(new RelativeSizeSpan(1.5f), 0, digits, 0);
+        minutes.setSpan(new StyleSpan(Typeface.BOLD), 0, digits, 0);
+
+        int color = context.getColor(getColorId(arrival));
+        RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
+        views.setInt(R.id.arrivals_widget_badge, "setColorFilter", color);
+        views.setTextColor(R.id.arrivals_widget_line,
+                Color.luminance(color) > 0.5 ? Color.BLACK : Color.WHITE);
+        views.setTextViewText(R.id.arrivals_widget_line, arrival.getLine());
+        views.setTextViewText(R.id.arrivals_widget_time, arrival.getTime());
+        views.setTextViewText(R.id.arrivals_widget_minutes, minutes);
+        if (layoutId == R.layout.arrivals_widget_row) {
+            views.setTextViewText(R.id.arrivals_widget_direction, arrival.getDirection());
         }
 
-        return rows.toString();
+        return views;
+    }
+
+    private static int getColorId(Arrival arrival) {
+        switch (arrival.getType()) {
+            case ApiInput.TYPE_BUS:
+                return R.color.arrivals_widget_bus;
+            case ApiInput.TYPE_TROLLEY:
+                return R.color.arrivals_widget_trolley;
+            case ApiInput.TYPE_TRAM:
+                return R.color.arrivals_widget_tram;
+            default:
+                String line = arrival.getLine();
+                return line.endsWith("1") ? R.color.metro_line_1
+                        : line.endsWith("2") ? R.color.metro_line_2
+                        : line.endsWith("3") ? R.color.metro_line_3
+                        : R.color.metro_line_4;
+        }
     }
 
 }

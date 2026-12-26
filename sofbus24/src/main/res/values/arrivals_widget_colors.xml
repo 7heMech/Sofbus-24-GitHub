@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="arrivals_widget_background">#FFFFFF</color>
+    <color name="arrivals_widget_text">#1B1C1E</color>
+    <color name="arrivals_widget_secondary_text">#666B72</color>
+
+    <!-- The colors of the vehicles in Sofia. The ones of the metro are in color.xml. -->
+    <color name="arrivals_widget_bus">#C62828</color>
+    <color name="arrivals_widget_trolley">#1565C0</color>
+    <color name="arrivals_widget_tram">#B85400</color>
+</resources>
