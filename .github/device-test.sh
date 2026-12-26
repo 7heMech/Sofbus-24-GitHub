@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on a CI emulator with the debug APK (and optionally prebuilt probe aligned.apk) in ./apk.
-# Supports SHARD=all (default), api, widget, extras.
+# Supports SHARD=all (default), api, widget, sizes, extras.
 # Temporary, drop before a PR.
 set -uo pipefail
 mkdir -p device-out
@@ -48,13 +48,14 @@ ensure_root() {
   fi
 }
 
-preferences() { # allowed language
+preferences() { # allowed language [time type]
   stop_app
   cat > "$WORK_DIR/prefs.xml" <<XML
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
     <boolean name="automationSavedStops" value="$1" />
     <string name="appLanguage">$2</string>
+    <string name="timeType">${3:-timeRemaining}</string>
 </map>
 XML
   write_file shared_prefs/${PKG}_preferences.xml "$WORK_DIR/prefs.xml"
@@ -182,16 +183,29 @@ par_wait() {
 ROW='text="[^"]+" resource-id="[^"]*arrivals_widget_direction"'
 LATER_VIEW='text="[0-9]+(, [0-9]+)?" resource-id="[^"]*arrivals_widget_later"'
 TIME_VIEW='text=":[0-9]{2}" resource-id="[^"]*arrivals_widget_time"'
-MINUTES_VIEW='text="[0-9]+(m|м)" resource-id="[^"]*arrivals_widget_minutes"'
+NEXT_TIME_VIEW='text="([0-9]{2})?:[0-9]{2}" resource-id="[^"]*arrivals_widget_next_time"'
+MINUTES_VIEW='text="([0-9](m|м)|[0-9]{2,3})" resource-id="[^"]*arrivals_widget_minutes"'
+CLOCK_VIEW='text="[0-9]{2}:[0-9]{2}" resource-id="[^"]*arrivals_widget_minutes"'
 
 configure() {
   local hint="${SETTINGS_UI:-}"
   UI_HINT="$hint" tap automation_plugin_choose_stop 5 0.3 && tap 'text="[^"]*\(1287\)"' 5 0.3 && shot widget-settings && UI_HINT="$hint" tap automation_plugin_save 5 0.3
 }
-resize_to_tiles() { adb shell input tap 160 580; wait_screen_gone "$ROW" 8 || sleep 1; }
-# From the tiles, the test launcher changes the height to 90dp, 150dp and 200dp
-resize_to_medium() { adb shell input tap 160 580; sleep 2; UI=$(screen); }
-resize_to_rows() { adb shell input tap 160 580; wait_screen "$ROW" 8 || sleep 1; }
+# The size of the widget in dp
+resize() { adb shell am start -f 0x20000000 -n probe.app/.WidgetHost --ei w "$1" --ei h "$2" > /dev/null; sleep 1; }
+absent() { if grep -qE -- "$2" <<<"$UI"; then fail "$1" "$UI"; else pass "$1"; fi; }
+new_widget() {
+  adb shell am start -W -f 0x10008000 -n probe.app/.WidgetHost > /dev/null
+  wait_top 'ArrivalsWidgetActivity' 10
+}
+# Change the setting as a user and return to the widget, which should be already changed
+choose_time() {
+  adb shell am start -W -n $PKG/.Preferences > /dev/null
+  wait_top 'Preferences' 8
+  tap 'text="Extracted information"' 5 0.5
+  tap "text=\"$1\"" 5 0.5
+  adb shell am start -f 0x20000000 -n probe.app/.WidgetHost > /dev/null
+}
 type_stop() {
   local i ui=""
   for i in 1 2 3; do
@@ -419,8 +433,10 @@ run_widget_core() {
   echo "=== Widget"
   preferences true en
   adb shell appwidget grantbind --package probe.app --user 0
-  adb shell am start -W -n probe.app/.WidgetHost > /dev/null
-  wait_top 'ArrivalsWidgetActivity' 10
+  adb shell am start -W -f 0x10008000 -n probe.app/.WidgetHost --ez countdown true > /dev/null
+  sleep 3
+  adb logcat -d -s WidgetHost | grep countdown
+  new_widget
   check "widget settings are opened" 'ArrivalsWidgetActivity' "$TOP"
   SETTINGS_UI=$(screen)
   UI_HINT="$SETTINGS_UI" tap automation_plugin_save 5 0.3
@@ -428,27 +444,43 @@ run_widget_core() {
   configure
   SETTINGS_UI=""
   if [ "$NETWORK" = 1 ]; then
-    wait_screen "$ROW" 15 || true
+    wait_screen "$MINUTES_VIEW" 15 || true
   else
-    wait_screen 'text="PL\. ORLOV MOST \(1287\)"' 15 || true
+    wait_screen 'text="PL\. ORLOV MOST"' 15 || true
   fi
   shot widget
+  adb logcat -d -s WidgetHost | grep size=
   check "widget is configured" 'configured=-1' "$(adb logcat -d -s WidgetHost)"
   check "widget settings are saved" 'stop_[0-9]+">1287<' "$(widget_settings)"
-  check "widget shows the stop" 'text="PL. ORLOV MOST \(1287\)"' "$UI"
+  check "widget shows the stop" 'text="PL. ORLOV MOST"' "$UI"
+  check "widget shows the number of the stop" 'text="1287" resource-id="[^"]*arrivals_widget_stop_number"' "$UI"
   if [ "$NETWORK" = 1 ]; then
-    check "widget shows the arrivals" "$ROW" "$UI"
     check "widget shows the minutes" "$MINUTES_VIEW" "$UI"
     check "widget shows the later vehicles" "$LATER_VIEW" "$UI"
-    check "widget shows the times" "$TIME_VIEW" "$UI"
-    resize_to_tiles; shot widget-tiles
-    check "low widget has tiles" "$MINUTES_VIEW" "$UI"
-    echo "$UI" | grep -oE '<node [^>]*>' | grep -E 'id/background|arrivals_widget_(refresh|line|minutes|time)"' | grep -oE '(resource-id|bounds)="[^"]*"' | paste - - | head -5
-    if grep -qE "$ROW" <<<"$UI"; then fail "low widget has no rows" "$UI"; else pass "low widget has no rows"; fi
-    resize_to_medium; shot widget-tiles-large
-    check "medium widget has tiles" "$MINUTES_VIEW" "$UI"
-    resize_to_rows
-    check "high widget has rows again" "$ROW" "$UI"
+    absent "widget doesn't show the times by default" "$TIME_VIEW"
+    resize 280 74; UI=$(screen); shot widget-low
+    check "low widget shows the minutes" "$MINUTES_VIEW" "$UI"
+    check "low widget shows the stop" 'text="PL. ORLOV MOST"' "$UI"
+    resize 110 74; UI=$(screen); shot widget-smallest
+    check "smallest widget shows the minutes" "$MINUTES_VIEW" "$UI"
+    absent "smallest widget has no title" 'arrivals_widget_stop'
+    resize 280 233
+
+    ensure_root
+    choose_time 'Time of arrival'
+    wait_screen "$CLOCK_VIEW" 8; shot widget-arrival
+    check "widget shows only the times" "$CLOCK_VIEW" "$UI"
+    absent "widget doesn't show the minutes" "$MINUTES_VIEW"
+    choose_time 'Both times'
+    wait_screen "$TIME_VIEW" 8; shot widget-both
+    check "widget shows the minutes and the times" "$MINUTES_VIEW" "$UI"
+    check "widget shows the time" "$TIME_VIEW" "$UI"
+    check "widget shows the time of the next vehicle" "$NEXT_TIME_VIEW" "$UI"
+    choose_time 'Remaining time'
+    wait_screen_gone "$TIME_VIEW" 8
+    absent "widget shows only the minutes again" "$TIME_VIEW"
+    check "widget has minutes again" "$MINUTES_VIEW" "$UI"
+
     # Wait for the 30s cache to expire (must not be shortened)
     sleep 32
     wait_net_down
@@ -456,22 +488,22 @@ run_widget_core() {
     wait_screen 'arrivals_widget_text' 15 || true
     shot widget-no-network
     check "widget shows the error" 'arrivals_widget_text' "$UI"
-    if grep -qE "$ROW" <<<"$UI"; then fail "widget replaces the old arrivals" "$UI"; else pass "widget replaces the old arrivals"; fi
+    absent "widget replaces the old arrivals" "$MINUTES_VIEW"
     wait_net_up
     UI_HINT="$UI" tap arrivals_widget_refresh 5 0.3
-    if ! wait_screen "$ROW" 10; then
+    if ! wait_screen "$MINUTES_VIEW" 10; then
       echo "NOTE: tapped again, the first tap may have joined the request that was started offline"
       UI_HINT="$UI" tap arrivals_widget_refresh 5 0.3
-      wait_screen "$ROW" 15 || true
+      wait_screen "$MINUTES_VIEW" 15 || true
     fi
-    check "widget is refreshed" "$ROW" "$UI"
+    check "widget is refreshed" "$MINUTES_VIEW" "$UI"
   fi
-  UI_HINT="$UI" tap arrivals_widget_stop 5 0.3
+  UI_HINT="$UI" tap 'arrivals_widget_stop"' 5 0.3
   wait_top 'VirtualBoardsTime' 10
   check "widget opens the arrivals" 'VirtualBoardsTime' "$TOP"
   shot widget-tapped
   delete_widgets
-  if grep -q 'stop_' <<<"$(widget_settings)"; then fail "settings of a deleted widget" "$(widget_settings)"; else pass "settings of a deleted widget"; fi
+  if grep -qE '(stop|data|directions)_' <<<"$(widget_settings)"; then fail "settings of a deleted widget" "$(widget_settings)"; else pass "settings of a deleted widget"; fi
 }
 
 run_widget_metro_dark() {
@@ -480,18 +512,53 @@ run_widget_metro_dark() {
     preferences true bg
     adb shell appwidget grantbind --package probe.app --user 0
     adb shell cmd uimode night yes > /dev/null 2>&1
-    adb shell am start -W -f 0x10008000 -n probe.app/.WidgetHost > /dev/null
-    wait_top 'ArrivalsWidgetActivity' 10
+    new_widget
     type_stop 100007
-    wait_screen 'text="[0-9]+м"' 15 || true
+    wait_screen "$MINUTES_VIEW" 15 || true
     shot widget-metro-dark
-    check "typed metro stop in Bulgarian" 'text="[0-9]+м"' "$UI"
-    resize_to_tiles; shot widget-metro-dark-tiles
-    resize_to_medium; shot widget-metro-dark-tiles-large
+    check "typed metro stop in Bulgarian" "$MINUTES_VIEW" "$UI"
+    check "metro stop has directions" "$ROW" "$UI"
     delete_widgets
     adb shell cmd uimode night no > /dev/null 2>&1
     preferences true en
   fi
+}
+
+# Only screenshots: all sizes with all settings for the time
+run_widget_sizes() {
+  [ "$NETWORK" = 1 ] || return 0
+  local setting stop time language night size
+  adb shell appwidget grantbind --package probe.app --user 0
+  for setting in '1287 timeRemaining bg no' '1287 timeRemaining en yes' '1287 timeArrival bg no' '1287 timeBoth bg yes' \
+      '1287 timeBoth en no' '100007 timeRemaining bg no' '100007 timeBoth bg yes' '100007 timeArrival bg no'; do
+    read -r stop time language night <<<"$setting"
+    echo "=== Widget sizes: $setting"
+    preferences true $language $time
+    adb shell cmd uimode night $night > /dev/null 2>&1
+    new_widget
+    type_stop $stop
+    wait_screen 'arrivals_widget_minutes' 15 || true
+    check "widget $stop $time" "$([ $time = timeArrival ] && echo "$CLOCK_VIEW" || echo "$MINUTES_VIEW")" "$UI"
+    for size in 110x74 180x74 280x74 350x74 110x150 180x150 280x150 350x150 110x233 180x233 280x233 350x233; do
+      resize ${size%x*} ${size#*x}
+      shot "size-$stop-$time-$night-$size"
+    done
+    delete_widgets
+  done
+
+  echo "=== Widget with directions"
+  preferences true bg
+  adb shell cmd uimode night no > /dev/null 2>&1
+  new_widget
+  tap 'arrivals_widget_directions' 5 0.3
+  type_stop 1287
+  wait_screen "$ROW" 15 || true
+  shot widget-directions
+  check "the directions are shown if they are chosen" "$ROW" "$UI"
+  resize 280 150; UI=$(screen)
+  absent "the directions are only for the tall widget" "$ROW"
+  delete_widgets
+  preferences true en
 }
 
 run_real_launcher_widget() {
@@ -541,7 +608,7 @@ run_real_launcher_widget() {
       SETTINGS_UI=""
       configure
       if [ "$NETWORK" = 1 ]; then
-        wait_screen "$ROW" 15 || true
+        wait_screen "$MINUTES_VIEW" 15 || true
       else
         wait_screen 'arrivals_widget_stop' 15 || true
       fi
@@ -560,7 +627,8 @@ run_real_launcher_widget() {
       adb shell input keyevent KEYCODE_HOME; sleep 1
       shot home-screen-low
       UI=$(screen)
-      if grep -qE "$MINUTES_VIEW" <<<"$UI" && ! grep -qE "$ROW" <<<"$UI"; then pass "low widget on the home screen"
+      LOW_Y2=$(grep -oE '<node [^>]*>' <<<"$UI" | grep 'resource-id="android:id/background"' | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tail -1)
+      if grep -qE "$MINUTES_VIEW" <<<"$UI" && [ "${LOW_Y2:-$Y2}" -lt "$Y2" ]; then pass "low widget on the home screen"
       else echo "SKIP: the widget isn't resized on the home screen"; fi
     else echo "SKIP: the widget can't be added to this launcher automatically"; echo "$UI" > device-out/launcher-5.xml; fi
   fi
@@ -725,6 +793,10 @@ case "$SHARD" in
   widget)
     init_shard_state
     run_widget_core
+    ;;
+  sizes)
+    init_shard_state
+    run_widget_sizes
     ;;
   launcher)
     init_shard_state

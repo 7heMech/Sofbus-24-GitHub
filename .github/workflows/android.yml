@@ -83,6 +83,7 @@ jobs:
           - { api: '24',   target: default,     shard: widget }
           - { api: '36',   target: google_apis, shard: api    }
           - { api: '36',   target: google_apis, shard: widget }
+          - { api: '36',   target: google_apis, shard: sizes  }
           - { api: '36',   target: google_apis, shard: extras }
           # 'cmd app_function' is not implemented in 36.0
           - { api: '36.1', target: google_apis, shard: api    }

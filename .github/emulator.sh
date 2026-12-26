@@ -89,6 +89,12 @@ fi
 log "Creating clean AVD $AVD_NAME (4 vCPUs)..."
 { echo no || true; } | "$avdmgr" create avd --force -n "$AVD_NAME" --package "$PKG" >/dev/null
 printf 'hw.cpu.ncore=4\n' >> "$AVD_DIR/config.ini"
+case "$SHARD" in
+  # The screen is 420x800dp, so all sizes of the widget fit and the screenshots are sharp
+  widget|sizes)
+    sed -i '/^hw\.lcd\./d' "$AVD_DIR/config.ini"
+    printf 'hw.lcd.width=840\nhw.lcd.height=1600\nhw.lcd.density=320\n' >> "$AVD_DIR/config.ini" ;;
+esac
 
 "$ADB" start-server >/dev/null 2>&1 || true
 

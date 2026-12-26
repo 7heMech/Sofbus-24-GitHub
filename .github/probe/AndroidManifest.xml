@@ -7,6 +7,7 @@
     </queries>
     <application>
         <activity android:name="probe.app.WidgetHost" android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|uiMode|keyboard|keyboardHidden"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
