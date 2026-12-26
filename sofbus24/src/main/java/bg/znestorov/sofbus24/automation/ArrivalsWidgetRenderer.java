@@ -75,7 +75,6 @@ class ArrivalsWidgetRenderer {
         this.source = new AppAutomationSource(context);
         this.data = data;
         this.now = System.currentTimeMillis();
-        this.lines = getLines();
 
         String timeType = PreferenceManager.getDefaultSharedPreferences(context).getString(
                 Constants.PREFERENCE_KEY_TIME_TYPE, Constants.PREFERENCE_DEFAULT_VALUE_TIME_TYPE);
@@ -96,7 +95,10 @@ class ArrivalsWidgetRenderer {
         this.width = (int) ((optionsWidth == 0 ? DEFAULT_WIDTH : optionsWidth) / fontScale);
         this.height = (int) ((optionsHeight == 0 ? DEFAULT_HEIGHT : optionsHeight) / fontScale);
         this.isNarrow = width < 150;
-        this.hasDirections = !repeatedLines.isEmpty() || (areDirectionsChosen && height >= 200);
+
+        boolean areDirectionsShown = areDirectionsChosen && height >= 200 && !isNarrow;
+        this.lines = getLines(areDirectionsShown);
+        this.hasDirections = areDirectionsShown || !repeatedLines.isEmpty();
 
         selectLayout();
     }
@@ -148,9 +150,11 @@ class ArrivalsWidgetRenderer {
     }
 
     /**
-     * Group the vehicles by line and direction, starting from the line that comes first
+     * Group the vehicles by line, starting from the line that comes first. The trains in both
+     * directions stop at the same metro station, so they are always separated. The directions of
+     * the other vehicles differ only by their last stop.
      */
-    private List<List<Arrival>> getLines() {
+    private List<List<Arrival>> getLines(boolean areDirectionsShown) {
         Map<String, List<Arrival>> groups = new LinkedHashMap<>();
         Set<String> names = new HashSet<>();
         for (Arrival arrival : data.arrivals) {
@@ -158,7 +162,8 @@ class ArrivalsWidgetRenderer {
                 continue;
             }
 
-            String key = getName(arrival) + "|" + arrival.getDirection();
+            boolean isSeparated = areDirectionsShown || ApiInput.TYPE_METRO.equals(arrival.getType());
+            String key = getName(arrival) + (isSeparated ? "|" + arrival.getDirection() : "");
             if (!groups.containsKey(key)) {
                 groups.put(key, new ArrayList<Arrival>());
                 if (!names.add(getName(arrival))) {
@@ -227,7 +232,9 @@ class ArrivalsWidgetRenderer {
         views.setTextViewText(R.id.arrivals_widget_stop,
                 data.stopName.isEmpty() ? data.stop : data.stopName);
         if (isNarrow) {
-            views.setTextViewText(R.id.arrivals_widget_stop_number, data.stop + " · " + updatedAt);
+            // There is no space for the long numbers of the metro stations
+            views.setTextViewText(R.id.arrivals_widget_stop_number,
+                    (data.stop.length() > 4 ? "" : data.stop + " · ") + updatedAt);
         } else {
             views.setTextViewText(R.id.arrivals_widget_stop_number, data.stop);
             views.setViewVisibility(R.id.arrivals_widget_stop_number,
@@ -268,13 +275,14 @@ class ArrivalsWidgetRenderer {
             laterWidth = (width - 10) / columns - 120;
         } else {
             size = isArrivalTime ? (isLine ? 17 : 18) : minutes > 99 ? 17 : isLine ? 21 : 20;
-            laterWidth = (width - 18) / columns - (isArrivalTime ? 51 : 41);
+            laterWidth = (width - 18) / columns - (isArrivalTime ? 53 : 43);
             laterLimit = 1;
         }
 
         // There is a place only for one of them next to the minutes
+        boolean isRepeated = repeatedLines.contains(getName(arrival));
         String later;
-        if ((isLine || isCell) && repeatedLines.contains(getName(arrival))) {
+        if (isCell && isRepeated) {
             later = arrival.getDirection();
         } else if (isLine && (isArrivalTime || isBothTimes)) {
             later = "";
@@ -305,7 +313,8 @@ class ArrivalsWidgetRenderer {
                 ? createTimeText(arrival.getTime()) : createMinutesText(minutes, size));
         views.setTextViewTextSize(R.id.arrivals_widget_minutes, TypedValue.COMPLEX_UNIT_DIP, size);
         views.setTextViewText(R.id.arrivals_widget_time, arrival.getTime().substring(2));
-        views.setViewVisibility(R.id.arrivals_widget_time, isBothTimes ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.arrivals_widget_time,
+                isBothTimes && !(isCell && isRepeated) ? View.VISIBLE : View.GONE);
         views.setTextViewText(R.id.arrivals_widget_later, later);
         if (isTile) {
             views.setTextViewText(R.id.arrivals_widget_next_time,
@@ -313,8 +322,14 @@ class ArrivalsWidgetRenderer {
             views.setViewVisibility(R.id.arrivals_widget_next_time,
                     isBothTimes ? View.VISIBLE : View.GONE);
         }
-        if (isDirection) {
+        if (isDirection || isLine) {
             views.setTextViewText(R.id.arrivals_widget_direction, arrival.getDirection());
+            views.setViewVisibility(R.id.arrivals_widget_direction,
+                    isDirection || isRepeated ? View.VISIBLE : View.GONE);
+        }
+        if (isDirection) {
+            views.setViewVisibility(R.id.arrivals_widget_later,
+                    later.isEmpty() ? View.GONE : View.VISIBLE);
         }
 
         return views;
