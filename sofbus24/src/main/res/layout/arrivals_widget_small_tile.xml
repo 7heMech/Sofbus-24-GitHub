@@ -14,7 +14,7 @@
         android:orientation="horizontal">
 
         <FrameLayout
-            android:layout_width="26dp"
+            android:layout_width="30dp"
             android:layout_height="15dp">
 
             <ImageView
@@ -43,7 +43,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/arrivals_widget_secondary_text"
-            android:textSize="10sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout

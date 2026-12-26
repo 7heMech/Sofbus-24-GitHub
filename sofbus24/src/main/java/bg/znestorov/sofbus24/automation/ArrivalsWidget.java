@@ -216,7 +216,9 @@ public class ArrivalsWidget extends AppWidgetProvider {
         views.setTextColor(R.id.arrivals_widget_line,
                 Color.luminance(color) > 0.4 ? Color.BLACK : Color.WHITE);
         views.setTextViewText(R.id.arrivals_widget_line, arrival.getLine());
-        views.setTextViewText(R.id.arrivals_widget_time, arrival.getTime());
+        // The hour is clear if the vehicle comes in less than an hour, so ":52" is enough
+        views.setTextViewText(R.id.arrivals_widget_time, arrival.getMinutes() < 60
+                ? arrival.getTime().substring(2) : arrival.getTime());
         views.setTextViewText(R.id.arrivals_widget_minutes, minutes);
         views.setTextViewText(R.id.arrivals_widget_later, later.toString());
         if (layoutId == R.layout.arrivals_widget_row) {

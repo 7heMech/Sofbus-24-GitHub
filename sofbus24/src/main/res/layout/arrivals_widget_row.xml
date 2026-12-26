@@ -45,7 +45,7 @@
         android:layout_marginStart="8dp"
         android:maxLines="1"
         android:textColor="@color/arrivals_widget_secondary_text"
-        android:textSize="12sp" />
+        android:textSize="13sp" />
 
     <TextView
         android:id="@+id/arrivals_widget_minutes"
