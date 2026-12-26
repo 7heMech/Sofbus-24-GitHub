@@ -530,4 +530,7 @@
     <string name="automation_plugin_variable_stop">Stop numbers</string>
     <string name="automation_plugin_variable_stop_name">Stop names</string>
 
+    <!-- Arrivals widget -->
+    <string name="arrivals_widget_directions">Show the directions when the widget is tall</string>
+
 </resources>
