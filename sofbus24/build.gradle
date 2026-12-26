@@ -41,6 +41,10 @@ android {
         showAll true
     }
 
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
 }
 
 dependencies {
@@ -75,4 +79,7 @@ dependencies {
 
     // Image libraries
     implementation files('libs/universal-image-loader-1.9.5.jar')
+
+    // Unit testing
+    testImplementation 'junit:junit:4.13.2'
 }
