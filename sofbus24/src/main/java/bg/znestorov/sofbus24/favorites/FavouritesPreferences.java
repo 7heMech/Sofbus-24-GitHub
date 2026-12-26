@@ -14,15 +14,15 @@ import bg.znestorov.sofbus24.utils.Constants;
  * @author Zdravko Nestorov
  * @version 1.0
  */
-class FavouritesPreferences {
+public class FavouritesPreferences {
 
     /**
      * Get the favourites sort type, defined by the user
      *
-     * @param context the current Activity context
+     * @param context the current Context
      * @return the favourites sort type
      */
-    public static SortTypeEnum getFavouritesSortType(Activity context) {
+    public static SortTypeEnum getFavouritesSortType(Context context) {
         SortTypeEnum favouritesSortType;
 
         SharedPreferences favouritesPreferences = context.getSharedPreferences(

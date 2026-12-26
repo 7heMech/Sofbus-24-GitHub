@@ -1,35 +1,17 @@
 package bg.znestorov.sofbus24.virtualboards;
 
-import static bg.znestorov.sofbus24.utils.Constants.VB_STATION_DETAILS_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_AIR_CONDITIONING_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_BICYCLE_MOUNT_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_DOUBLEDECKER_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_EXT_ID_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_NAME_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_ROUTE_LAST_STOP_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_ROUTE_NAME_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_TIME_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_TYPE_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_WHEELCHAIR_API;
-import static bg.znestorov.sofbus24.utils.Constants.VB_VEHICLE_WIFI_API;
-import static bg.znestorov.sofbus24.utils.Utils.getAsJsonBoolean;
-import static bg.znestorov.sofbus24.utils.Utils.getAsJsonString;
-
 import android.annotation.SuppressLint;
-import android.app.Activity;
+import android.content.Context;
 import android.text.format.DateFormat;
-
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.TimeZone;
 
+import bg.znestorov.sofbus24.automation.VirtualBoardsParser;
 import bg.znestorov.sofbus24.databases.StationsDataSource;
 import bg.znestorov.sofbus24.databases.VehiclesDataSource;
 import bg.znestorov.sofbus24.entity.StationEntity;
@@ -41,25 +23,26 @@ import bg.znestorov.sofbus24.utils.TranslatorCyrillicToLatin;
 import bg.znestorov.sofbus24.utils.Utils;
 
 /**
- * Process the html result, retrieved from the SKGT site in an appropriate
- * object according to the activity called it
+ * Process the JSON result retrieved from the SKGT site into a
+ * {@link VirtualBoardsStationEntity} for the virtual boards UI.
+ * Delegates JSON parsing to the shared {@link VirtualBoardsParser}.
  *
  * @author Zdravko Nestorov
  * @version 1.0
  */
 @SuppressLint("DefaultLocale")
-class ProcessVirtualBoardsApi {
+public class ProcessVirtualBoardsApi {
 
-    private Activity context;
-    private StationEntity station;
-    private VehicleEntity vehicle;
-    private StationsDataSource stationsDataSource;
-    private VehiclesDataSource vehicleDatasource;
-    private String jsonResult;
+    private final Context context;
+    private final StationEntity station;
+    private final VehicleEntity vehicle;
+    private final StationsDataSource stationsDataSource;
+    private final VehiclesDataSource vehicleDatasource;
+    private final String jsonResult;
     private final Date currentDate;
     private final String language;
 
-    ProcessVirtualBoardsApi(Activity context, StationEntity station, VehicleEntity vehicle, String jsonResult) {
+    public ProcessVirtualBoardsApi(Context context, StationEntity station, VehicleEntity vehicle, String jsonResult) {
         this.context = context;
         this.station = station;
         this.vehicle = vehicle;
@@ -70,138 +53,67 @@ class ProcessVirtualBoardsApi {
         this.language = LanguageChange.getUserLocale(context);
     }
 
-    StationEntity getStationVehiclesFromJson() {
-
-        JsonObject stationVehiclesJsonObject;
+    public StationEntity getStationVehiclesFromJson() {
+        List<VirtualBoardsParser.ParsedLine> parsedLines;
         try {
-            stationVehiclesJsonObject = new JsonParser().parse(jsonResult).getAsJsonObject();
-        } catch (Exception e) {
+            parsedLines = VirtualBoardsParser.parse(
+                    jsonResult,
+                    currentDate.getTime(),
+                    TimeZone.getDefault(),
+                    new VirtualBoardsParser.DirectionResolver() {
+                        @Override
+                        public String resolve(String lastStopExtId, String stName,
+                                              String stNameEn, String routeName) {
+                            return resolveUiDirection(lastStopExtId, routeName);
+                        }
+                    });
+        } catch (VirtualBoardsParser.ParseException e) {
             return null;
         }
 
-        // Init the list of vehicles for this station
-        ArrayList<VehicleEntity> stationVehicles = getStationVehicles(stationVehiclesJsonObject);
+        ArrayList<VehicleEntity> stationVehicles = new ArrayList<>(parsedLines.size());
+        for (VirtualBoardsParser.ParsedLine parsedLine : parsedLines) {
+            VehicleEntity vehicleEntity = buildVehicleEntity(parsedLine);
+            stationVehicles.add(vehicleEntity);
+        }
         Collections.sort(stationVehicles);
 
-        // Form the VirtualBoardsStationEntity using all data from the SKGT site
         return new VirtualBoardsStationEntity(station, currentDate, currentDate, stationVehicles);
     }
 
-    /**
-     * Create a list with all Vehicles that passes through this Station
-     *
-     * @param stationVehiclesJsonObject {@link JsonObject} with the station and vehicles information
-     * @return a list of the passing vehicles through this station
-     */
-    private ArrayList<VehicleEntity> getStationVehicles(JsonObject stationVehiclesJsonObject) {
-
-        ArrayList<VehicleEntity> stationVehicles = new ArrayList<>();
-
-        for (String vehicleExtId : stationVehiclesJsonObject.keySet()) {
-            // Get the vehicle from the DB/SKGT
-            JsonObject vehicleJsonObject = stationVehiclesJsonObject.getAsJsonObject(vehicleExtId);
-            VehicleEntity vehicle = getVehicle(vehicleJsonObject);
-
-            // Check if we want to retrieve the information in real time for all vehicles or just
-            // for a selected one (the previous section "Schedule" now will be used to retrieve
-            // information about the times of arrival for a selected vehicle)
-            // NOT NEEDED as it gives misleading information
-            // if (this.vehicle == null || this.vehicle.getNumber().equals(vehicle.getNumber())) {
-            // Add the vehicle details
-            setVehicleInfo(vehicle, vehicleJsonObject);
-            stationVehicles.add(vehicle);
-            // }
+    private String resolveUiDirection(String lastStopExtId, String routeName) {
+        String direction = routeName;
+        if (lastStopExtId != null && !lastStopExtId.isEmpty()) {
+            stationsDataSource.open();
+            try {
+                StationEntity dbStation = stationsDataSource.getStationViaExtId(lastStopExtId);
+                if (dbStation != null) {
+                    direction = "⮕ " + dbStation.getName();
+                }
+            } finally {
+                stationsDataSource.close();
+            }
         }
-
-        return stationVehicles;
-    }
-
-    /**
-     * Get a {@link VehicleEntity} object from the database (if exists) using the JSON result
-     * from SKGT site. If the object is not available, create a temporary one with the data
-     * retrieved from the SKGT request
-     *
-     * @param vehicleJsonObject JSON object containing the station vehicles passing
-     *                          through this station
-     * @return a {@link VehicleEntity} object from the DB/SKGT for the current request
-     */
-    private VehicleEntity getVehicle(JsonObject vehicleJsonObject) {
-
-        // Get the Vehicle name from the current request in the appropriate language
-        String name = getAsJsonString(vehicleJsonObject, VB_VEHICLE_NAME_API);
-
-        // Get the Vehicle direction from the current request in the appropriate language
-        String direction = getAsJsonString(vehicleJsonObject, VB_VEHICLE_ROUTE_NAME_API);
-        String lastStopExtId = getAsJsonString(vehicleJsonObject, VB_VEHICLE_ROUTE_LAST_STOP_API);
-
-        // Retrieve the correct direction name
-        stationsDataSource.open();
-        StationEntity dbStation = stationsDataSource.getStationViaExtId(lastStopExtId);
-        direction = dbStation != null ? "⮕ " + dbStation.getName() : direction;
-        stationsDataSource.close();
-
-        if (!"bg".equals(language)) {
+        if (!"bg".equals(language) && direction != null) {
             direction = TranslatorCyrillicToLatin.translate(context, direction);
         }
+        return direction != null ? direction : "";
+    }
 
-        // Form the vehicle type
-        VehicleTypeEnum type;
-        try {
-            type = VehicleTypeEnum.getVehicleType(
-                    getAsJsonString(vehicleJsonObject, VB_VEHICLE_TYPE_API),
-                    getAsJsonString(vehicleJsonObject, VB_VEHICLE_EXT_ID_API));
-        } catch (Exception e) {
-            // This case should never been reached as the vehicles always will be BUS, TRAM, TROLLEY
-            type = VehicleTypeEnum.BUS;
-        }
+    private VehicleEntity buildVehicleEntity(VirtualBoardsParser.ParsedLine parsedLine) {
+        String name = parsedLine.getLine();
+        VehicleTypeEnum type = parsedLine.getVehicleType();
+        String direction = parsedLine.getDirection();
 
-        // Retrieve the vehicle object from the DB
         List<VehicleEntity> vehicles = getDbVehicles(name, type);
-
-        // In case the vehicle is not in the database (get the first returned vehicle),
-        // create a temporary one
-        VehicleEntity vehicle;
+        VehicleEntity vehicleEntity;
         if (vehicles != null && !vehicles.isEmpty()) {
-            vehicle = vehicles.get(0);
+            vehicleEntity = vehicles.get(0);
         } else {
-            vehicle = new VehicleEntity(name, type, direction);
+            vehicleEntity = new VehicleEntity(name, type, direction);
         }
+        vehicleEntity.setDirection(direction);
 
-        vehicle.setDirection(direction);
-        return vehicle;
-    }
-
-    /**
-     * Get the current vehicle from the database.
-     *
-     * @param name station number
-     * @param type station {@link VehicleTypeEnum}
-     * @return current vehicle from the database
-     */
-    private List<VehicleEntity> getDbVehicles(String name, VehicleTypeEnum type) {
-        // Open the vehicles database
-        vehicleDatasource.open();
-
-        // Try to retrieve the current vehicle, based on the API data
-        List<VehicleEntity> vehicles = vehicleDatasource.getVehiclesViaSearch(type, name);
-
-        // Close the vehicles database
-        vehicleDatasource.close();
-        return vehicles;
-    }
-
-    /**
-     * Set the passed {@link VehicleEntity} all the information from the current station -
-     * when it will arrive, along with some additional one as hasWifi, hasWheelChair etc.
-     *
-     * @param vehicle           current {@link VehicleEntity} that pass through the station with
-     *                          all information
-     * @param vehicleJsonObject JSON object containing the station vehicles passing
-     *                          through this station
-     */
-    private void setVehicleInfo(VehicleEntity vehicle, JsonObject vehicleJsonObject) {
-
-        // Form the vehicle arrival parameters
         ArrayList<String> arrivalTimes = new ArrayList<>();
         ArrayList<Boolean> isWheelchairAccessible = new ArrayList<>();
         ArrayList<Boolean> hasAirConditioning = new ArrayList<>();
@@ -209,58 +121,43 @@ class ProcessVirtualBoardsApi {
         ArrayList<Boolean> isDoubledecker = new ArrayList<>();
         ArrayList<Boolean> hasWifi = new ArrayList<>();
 
-        // Get the times of arrival
-        JsonArray vehicleDetailsJsonArray = vehicleJsonObject.getAsJsonArray(VB_STATION_DETAILS_API);
-        for (JsonElement vehicleDetailsJsonElement : vehicleDetailsJsonArray) {
-
-            JsonObject vehicleDetailsJsonObject = vehicleDetailsJsonElement.getAsJsonObject();
-
-            // Fill the vehicle information only if the arrival time is after the current hour
-            String arrivalTime = formatArrivalTime(getAsJsonString(vehicleDetailsJsonObject, VB_VEHICLE_TIME_API));
+        for (VirtualBoardsParser.ParsedArrival arrival : parsedLine.getArrivals()) {
+            String arrivalTime = formatArrivalTime(arrival.getMinutes());
             if (!Utils.isEmpty(arrivalTime)) {
                 arrivalTimes.add(arrivalTime);
-                hasAirConditioning.add(getAsJsonBoolean(vehicleDetailsJsonObject, VB_VEHICLE_AIR_CONDITIONING_API));
-                isWheelchairAccessible.add(getAsJsonBoolean(vehicleDetailsJsonObject, VB_VEHICLE_WHEELCHAIR_API));
-                hasBicycleMount.add(getAsJsonBoolean(vehicleDetailsJsonObject, VB_VEHICLE_BICYCLE_MOUNT_API));
-                isDoubledecker.add(getAsJsonBoolean(vehicleDetailsJsonObject, VB_VEHICLE_DOUBLEDECKER_API));
-                hasWifi.add(getAsJsonBoolean(vehicleDetailsJsonObject, VB_VEHICLE_WIFI_API));
+                hasAirConditioning.add(arrival.hasAirConditioning());
+                isWheelchairAccessible.add(arrival.isWheelchairAccessible());
+                hasBicycleMount.add(arrival.hasBicycleMount());
+                isDoubledecker.add(arrival.isDoubledecker());
+                hasWifi.add(arrival.hasWifi());
             }
         }
 
-        // Add al fields to the Vehicle object
-        vehicle.setArrivalTimes(arrivalTimes);
-        vehicle.setIsWheelchairAccessible(isWheelchairAccessible);
-        vehicle.setHasAirConditioning(hasAirConditioning);
-        vehicle.setHasBicycleMount(hasBicycleMount);
-        vehicle.setIsDoubledecker(isDoubledecker);
-        vehicle.setHasWifi(hasWifi);
+        vehicleEntity.setArrivalTimes(arrivalTimes);
+        vehicleEntity.setIsWheelchairAccessible(isWheelchairAccessible);
+        vehicleEntity.setHasAirConditioning(hasAirConditioning);
+        vehicleEntity.setHasBicycleMount(hasBicycleMount);
+        vehicleEntity.setIsDoubledecker(isDoubledecker);
+        vehicleEntity.setHasWifi(hasWifi);
+        return vehicleEntity;
     }
 
-    /**
-     * Form the arrival time by checking each time of arrival if it is after the current
-     * hour and removing the last part (seconds in the arrival time)
-     *
-     * @param arrivalTimeInterval the interval in minutes when the vehicle will arrive
-     * @return the arrival time if it is after the current hour
-     */
-    private String formatArrivalTime(String arrivalTimeInterval) {
-        if (arrivalTimeInterval == null || arrivalTimeInterval.isEmpty()) {
+    private List<VehicleEntity> getDbVehicles(String name, VehicleTypeEnum type) {
+        vehicleDatasource.open();
+        try {
+            return vehicleDatasource.getVehiclesViaSearch(type, name);
+        } finally {
+            vehicleDatasource.close();
+        }
+    }
+
+    private String formatArrivalTime(int minutes) {
+        if (minutes < 0) {
             return null;
         }
-
-        String currentTime = DateFormat.format("kk:mm", currentDate).toString();
-
         Calendar calendar = Calendar.getInstance();
         calendar.setTime(currentDate);
-        calendar.add(Calendar.MINUTE, Integer.parseInt(arrivalTimeInterval));
-        String arrivalTime = DateFormat.format("kk:mm", calendar.getTime()).toString();
-
-        String differenceTime = Utils.getTimeDifference(context, arrivalTime, currentTime);
-        if (!"".equals(differenceTime) && !"---".equals(differenceTime)) {
-            return arrivalTime;
-        }
-
-        return null;
+        calendar.add(Calendar.MINUTE, minutes);
+        return DateFormat.format("kk:mm", calendar.getTime()).toString();
     }
-
 }

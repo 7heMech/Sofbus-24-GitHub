@@ -14,6 +14,9 @@ import java.util.List;
 
 public class SkgtCookiesCacheUtils {
 
+    private static final int COOKIE_CONNECT_TIMEOUT_MS = 5000;
+    private static final int COOKIE_READ_TIMEOUT_MS = 5000;
+
     private static Date expiresAt;
     private static String xsrfToken;
     private static String sofiaTrafficSession;
@@ -34,30 +37,46 @@ public class SkgtCookiesCacheUtils {
         return sofiaTrafficSession;
     }
 
+    public static synchronized void invalidateCookies() {
+        expiresAt = null;
+        xsrfToken = null;
+        sofiaTrafficSession = null;
+    }
+
     private static boolean isCookieValid(String cookie) {
         return cookie != null && expiresAt != null && new Date().before(expiresAt);
     }
 
     private static synchronized void resetCookiesCache() {
-        Calendar calendar = Calendar.getInstance();
-        calendar.add(Calendar.MINUTE, VB_COOKIES_EXPIRATION_API);
-        expiresAt = calendar.getTime();
-
         try {
             fetchCookies();
+            if (xsrfToken != null && sofiaTrafficSession != null) {
+                Calendar calendar = Calendar.getInstance();
+                calendar.add(Calendar.MINUTE, VB_COOKIES_EXPIRATION_API);
+                expiresAt = calendar.getTime();
+            }
         } catch (IOException e) {
             // Do nothing and wait the user to retry retrieving the information
         }
     }
 
     private static void fetchCookies(Object... params) throws IOException {
-        // Create a new URL connection to download the cookies
-        HttpURLConnection connection = (HttpURLConnection) new URL(String.format(VB_URL_COOKIES_API, params)).openConnection();
+        HttpURLConnection connection = null;
+        try {
+            // Create a new URL connection to download the cookies
+            connection = (HttpURLConnection) new URL(String.format(VB_URL_COOKIES_API, params)).openConnection();
+            connection.setConnectTimeout(COOKIE_CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(COOKIE_READ_TIMEOUT_MS);
 
-        // Retrieve the list of cookies
-        List<String> cookies = connection.getHeaderFields().get("Set-Cookie");
-        if (cookies != null) {
-            processCookies(cookies);
+            // Retrieve the list of cookies
+            List<String> cookies = connection.getHeaderFields().get("Set-Cookie");
+            if (cookies != null) {
+                processCookies(cookies);
+            }
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
         }
     }
 

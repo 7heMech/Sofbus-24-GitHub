@@ -1,6 +1,6 @@
 package bg.znestorov.sofbus24.databases;
 
-import android.app.Activity;
+import android.content.Context;
 import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 
@@ -31,7 +31,7 @@ public class FavouritesDatabaseUtils {
      *
      * @param context the current activity context
      */
-    public static void deleteFavouriteDatabase(Activity context) {
+    public static void deleteFavouriteDatabase(Context context) {
         FavouritesDataSource favouritesDatasource = new FavouritesDataSource(
                 context);
         favouritesDatasource.open();
@@ -64,16 +64,15 @@ public class FavouritesDatabaseUtils {
         // Acquire a synchronization when open the database
         synchronized (FAVOURITES_DB_LOCK) {
 
-            // Increase the open/close DB counter
-            favouritesDbCounter++;
-
             // Check if the database is open. If so - do nothing (we have what we need)
             if (database != null && database.isOpen()) {
+                favouritesDbCounter++;
                 return database;
             }
 
             // Create and/or open a database that will be used for reading and writing
             database = dbHelper.getWritableDatabase();
+            favouritesDbCounter++;
         }
 
         return database;
@@ -92,7 +91,9 @@ public class FavouritesDatabaseUtils {
         synchronized (FAVOURITES_DB_LOCK) {
 
             // Decrease the open/close DB counter
-            favouritesDbCounter--;
+            if (favouritesDbCounter > 0) {
+                favouritesDbCounter--;
+            }
 
             // Check if the counter is ZERO and if the database is really open. Only if
             // the conditions are fulfilled, we MUST close the database. Otherwise - do

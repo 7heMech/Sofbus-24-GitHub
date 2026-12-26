@@ -1,6 +1,6 @@
 package bg.znestorov.sofbus24.databases;
 
-import android.app.Activity;
+import android.content.Context;
 import android.database.Cursor;
 import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
@@ -53,7 +53,7 @@ class Sofbus24DataSource {
     // Database fields
     private SQLiteDatabase database;
 
-    public Sofbus24DataSource(Activity context) {
+    public Sofbus24DataSource(Context context) {
         dbHelper = new Sofbus24SQLite(context);
     }
 

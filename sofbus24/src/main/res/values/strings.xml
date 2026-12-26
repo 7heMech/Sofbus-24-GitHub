@@ -225,6 +225,9 @@
     <string name="pref_category_more">ДОПЪЛНИТЕЛНИ НАСТРОЙКИ</string>
     <string name="pref_category_more_automatic_update_title">Автоматично обновление на спирките</string>
     <string name="pref_category_more_automatic_update_summary">Автоматична обновление при наличие на нови спирки и коли на СКГТ (няколко пъти месечно)</string>
+    <string name="pref_category_automation">АВТОМАТИЗАЦИЯ</string>
+    <string name="pref_category_automation_saved_stops_title">Споделяне на любимите спирки</string>
+    <string name="pref_category_automation_saved_stops_summary">Позволява на външни приложения и асистенти (Tasker, MacroDroid, Gemini и др.) да четат любимите ви спирки. Те могат да разкрият места като дом или работа. Заявките за конкретен код на спирка работят и без тази опция.</string>
 
     <!-- Sofbus 24 Fragment -->
     <string name="sofbus24_favourites_title">Любими</string>

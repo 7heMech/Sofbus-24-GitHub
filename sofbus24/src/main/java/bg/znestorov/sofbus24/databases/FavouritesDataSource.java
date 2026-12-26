@@ -1,7 +1,7 @@
 package bg.znestorov.sofbus24.databases;
 
 import android.annotation.SuppressLint;
-import android.app.Activity;
+import android.content.Context;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.SQLException;
@@ -30,7 +30,7 @@ import bg.znestorov.sofbus24.utils.Utils;
  */
 public class FavouritesDataSource {
 
-    private final Activity context;
+    private final Context context;
     private final String language;
     // Columns of the FAVOURITES Table
     private final String[] allColumns = {
@@ -47,13 +47,13 @@ public class FavouritesDataSource {
     private SQLiteDatabase database;
     private FavouritesSQLite dbHelper;
 
-    public FavouritesDataSource(Activity context) {
+    public FavouritesDataSource(Context context) {
         this.context = context;
         this.dbHelper = new FavouritesSQLite(context);
         this.language = LanguageChange.getUserLocale(context);
     }
 
-    public FavouritesDataSource(Activity context, SQLiteDatabase database) {
+    public FavouritesDataSource(Context context, SQLiteDatabase database) {
         this.context = context;
         this.database = database;
         this.language = LanguageChange.getUserLocale(context);
@@ -340,26 +340,10 @@ public class FavouritesDataSource {
      * @return the station if it is found in the DB and null otherwise
      */
     public StationEntity getStation(StationEntity station) {
-        // Selecting the row that contains the station data
-        try (Cursor cursor = database.query(FavouritesSQLite.TABLE_FAVOURITES,
-                allColumns,
-                FavouritesSQLite.COLUMN_NUMBER + " = " + station.getNumber(),
-                null, null, null, null)) {
-
-            if (cursor.getCount() > 0) {
-                // Moving the cursor to the first column of the selected row
-                cursor.moveToFirst();
-
-                // Creating station object
-                return cursorToStation(cursor);
-
-            } else {
-                return null;
-            }
-
-        } catch (Exception e) {
+        if (station == null || Utils.isEmpty(station.getNumber())) {
             return null;
         }
+        return getStation(station.getNumber());
     }
 
     /**
@@ -369,10 +353,17 @@ public class FavouritesDataSource {
      * @return the station if it is found in the DB and null otherwise
      */
     public StationEntity getStation(String stationNumber) {
+        if (Utils.isEmpty(stationNumber)) {
+            return null;
+        }
+        String trimmed = stationNumber.trim();
+        if (!Utils.isInteger(trimmed)) {
+            return null;
+        }
         // Selecting the row that contains the station data
         try (Cursor cursor = database.query(FavouritesSQLite.TABLE_FAVOURITES,
-                allColumns, FavouritesSQLite.COLUMN_NUMBER + " = "
-                        + stationNumber, null, null, null, null)) {
+                allColumns, FavouritesSQLite.COLUMN_NUMBER + " = ?",
+                new String[]{trimmed}, null, null, null)) {
 
             if (cursor.getCount() > 0) {
                 // Moving the cursor to the first column of the selected row

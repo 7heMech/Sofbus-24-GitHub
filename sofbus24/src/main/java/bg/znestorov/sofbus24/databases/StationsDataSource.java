@@ -56,7 +56,7 @@ public class StationsDataSource {
     // Database fields
     private SQLiteDatabase database;
 
-    public StationsDataSource(Activity context) {
+    public StationsDataSource(Context context) {
         this.context = context;
         dbHelper = new Sofbus24SQLite(context);
         language = LanguageChange.getUserLocale(context);
@@ -117,10 +117,17 @@ public class StationsDataSource {
      * @return the station if it is found in the DB and null otherwise
      */
     public StationEntity getStation(String stationNumber) {
+        if (Utils.isEmpty(stationNumber)) {
+            return null;
+        }
+        String trimmed = stationNumber.trim();
+        if (!Utils.isInteger(trimmed)) {
+            return null;
+        }
         // Selecting the row that contains the station data
         try (Cursor cursor = database.query(Sofbus24SQLite.TABLE_SOF_STAT,
-                allColumns, Sofbus24SQLite.COLUMN_STAT_NUMBER + " = "
-                        + stationNumber, null, null, null, null)) {
+                allColumns, Sofbus24SQLite.COLUMN_STAT_NUMBER + " = ?",
+                new String[]{trimmed}, null, null, null)) {
 
             if (cursor.getCount() > 0) {
                 // Moving the cursor to the first column of the selected row

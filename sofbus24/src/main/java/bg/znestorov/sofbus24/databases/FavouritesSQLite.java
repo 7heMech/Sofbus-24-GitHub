@@ -1,6 +1,6 @@
 package bg.znestorov.sofbus24.databases;
 
-import android.app.Activity;
+import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
@@ -40,12 +40,14 @@ class FavouritesSQLite extends SQLiteOpenHelper {
             + " TEXT NOT NULL, " + COLUMN_DATE_LAST_ACCESS + " TEXT NOT NULL, "
             + COLUMN_USAGE_COUNT + " INTEGER NOT NULL, " + COLUMN_POSITION
             + " INTEGER NOT NULL" + ");";
-    // Current activity context
-    private final Activity context;
+    // Current context
+    private final Context context;
 
-    public FavouritesSQLite(Activity context) {
-        super(context, DATABASE_NAME, null, DATABASE_VERSION);
-        this.context = context;
+    public FavouritesSQLite(Context context) {
+        super(context.getApplicationContext() != null ? context.getApplicationContext() : context,
+                DATABASE_NAME, null, DATABASE_VERSION);
+        this.context = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
     }
 
     @Override

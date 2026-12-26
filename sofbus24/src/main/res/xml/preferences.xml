@@ -120,5 +120,12 @@
             android:summary="@string/pref_category_more_automatic_update_summary"
             android:title="@string/pref_category_more_automatic_update_title" />
     </PreferenceCategory>
+    <PreferenceCategory android:title="@string/pref_category_automation">
+        <SwitchPreference
+            android:defaultValue="false"
+            android:key="automationAllowSavedStops"
+            android:summary="@string/pref_category_automation_saved_stops_summary"
+            android:title="@string/pref_category_automation_saved_stops_title" />
+    </PreferenceCategory>
 
 </PreferenceScreen>

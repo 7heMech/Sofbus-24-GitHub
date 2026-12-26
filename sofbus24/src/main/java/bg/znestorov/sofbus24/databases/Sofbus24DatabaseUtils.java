@@ -1,12 +1,14 @@
 package bg.znestorov.sofbus24.databases;
 
-import android.app.Activity;
+import android.content.Context;
 import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
+
+import bg.znestorov.sofbus24.about.Configuration;
 
 /**
  * Class containing all helping functions for creating the Stations DB from an
@@ -37,6 +39,10 @@ public class Sofbus24DatabaseUtils {
      */
     private static final Object DB_LOCK = new Object();
     /**
+     * Serialize database copy / upgrade operations across UI and headless callers
+     */
+    private static final Object DB_INIT_LOCK = new Object();
+    /**
      * Check how many times the database is open, so close the DB when it is really needed.
      * For example if the counter is ZERO, this means that there are no open connections
      * to it and will try to close something that is not really open. This way we will save
@@ -45,32 +51,54 @@ public class Sofbus24DatabaseUtils {
     private static volatile int dbCounter;
 
     /**
+     * Ensure that sofbus24.db has been copied from assets and is ready for reads.
+     * Safe to call from headless entry points (ContentProvider, BroadcastReceiver, Service)
+     * before the UI has ever been launched, or concurrently with UI startup.
+     *
+     * @param context any Context
+     */
+    public static void ensureSofbus24DatabaseReady(Context context) {
+        Context appContext = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
+        synchronized (DB_INIT_LOCK) {
+            File dbFile = appContext.getDatabasePath(Sofbus24SQLite.DB_NAME);
+            if (dbFile.exists() && dbFile.length() > 0 && isSofbus24DatabaseValid(appContext)) {
+                return;
+            }
+            Configuration.createConfiguration(appContext);
+            createOrUpgradeSofbus24Database(appContext);
+        }
+    }
+
+    /**
      * Delete the old databases (stations.db and vehicles.db) and create an
      * empty database on the system and rewrites it with the ready database
      *
-     * @param context the current activity context
+     * @param context the current context
      */
-    public static void createOrUpgradeSofbus24Database(Activity context) {
-        deleteOldDatabases(context);
+    public static void createOrUpgradeSofbus24Database(Context context) {
+        synchronized (DB_INIT_LOCK) {
+            deleteOldDatabases(context);
 
-        InputStream dbInputStream = getDatabaseInputStream(context);
-        Sofbus24SQLite myDbHelper = new Sofbus24SQLite(context);
-        myDbHelper.createOrUpgradeDataBase(dbInputStream, DB_STATIONS_VERSION);
+            InputStream dbInputStream = getDatabaseInputStream(context);
+            Sofbus24SQLite myDbHelper = new Sofbus24SQLite(context);
+            myDbHelper.createOrUpgradeDataBase(dbInputStream, DB_STATIONS_VERSION);
 
-        // Delete the new db file after the DB is updated (if the update is done
-        // via the application)
-        if (dbInputStream != null) {
-            context.deleteFile(Sofbus24SQLite.DB_NAME);
+            // Delete the new db file after the DB is updated (if the update is done
+            // via the application)
+            if (dbInputStream != null) {
+                context.deleteFile(Sofbus24SQLite.DB_NAME);
+            }
         }
     }
 
     /**
      * Check if the database is valid (if all tables and columns exists)
      *
-     * @param context the current activity context
+     * @param context the current context
      * @return if the database is valid
      */
-    public static boolean isSofbus24DatabaseValid(Activity context) {
+    public static boolean isSofbus24DatabaseValid(Context context) {
 
         Sofbus24DataSource sofbus24DataSource = new Sofbus24DataSource(context);
         return sofbus24DataSource.isSofbus24ValidDatabase();
@@ -80,9 +108,9 @@ public class Sofbus24DatabaseUtils {
      * Delete all records from the Station DB (the DB remains empty - it is not
      * deleted)
      *
-     * @param context the current activity context
+     * @param context the current context
      */
-    public static void deleteStationDatabase(Activity context) {
+    public static void deleteStationDatabase(Context context) {
         StationsDataSource stationsDatasource = new StationsDataSource(context);
         stationsDatasource.open();
         stationsDatasource.deleteAllStations();
@@ -92,10 +120,10 @@ public class Sofbus24DatabaseUtils {
     /**
      * Delete the database file in the current path
      *
-     * @param context the current Activity context
+     * @param context the current Context
      * @param path    the database file
      */
-    private static void deleteDatabase(Activity context, String path) {
+    private static void deleteDatabase(Context context, String path) {
         File dbFile = new File(path);
         dbFile.delete();
     }
@@ -103,9 +131,9 @@ public class Sofbus24DatabaseUtils {
     /**
      * Delete the old databases that were used (Stations and Vehicles)
      *
-     * @param context the current activity context
+     * @param context the current context
      */
-    private static void deleteOldDatabases(Activity context) {
+    private static void deleteOldDatabases(Context context) {
         deleteDatabase(context, DB_PATH + DB_STATIONS_NAME);
         deleteDatabase(context, DB_PATH + DB_STATIONS_JOURNAL_NAME);
         deleteDatabase(context, DB_PATH + DB_VEHICLES_NAME);
@@ -116,10 +144,10 @@ public class Sofbus24DatabaseUtils {
      * Get the input database stream (if a database update is found - get the
      * stream from the Files folder and delete the existing database)
      *
-     * @param context the current activity context
+     * @param context the current context
      * @return the input database stream
      */
-    private static InputStream getDatabaseInputStream(Activity context) {
+    private static InputStream getDatabaseInputStream(Context context) {
 
         FileInputStream dbInputStream;
         try {
@@ -156,16 +184,15 @@ public class Sofbus24DatabaseUtils {
         // Acquire a synchronization when open the database
         synchronized (DB_LOCK) {
 
-            // Increase the open/close DB counter
-            dbCounter++;
-
             // Check if the database is open. If so - do nothing (we have what we need)
             if (database != null && database.isOpen()) {
+                dbCounter++;
                 return database;
             }
 
             // Create and/or open a database that will be used for reading and writing
             database = dbHelper.getWritableDatabase();
+            dbCounter++;
         }
 
         return database;
@@ -184,7 +211,9 @@ public class Sofbus24DatabaseUtils {
         synchronized (DB_LOCK) {
 
             // Decrease the open/close DB counter
-            dbCounter--;
+            if (dbCounter > 0) {
+                dbCounter--;
+            }
 
             // Check if the counter is ZERO and if the database is really open. Only if
             // the conditions are fulfilled, we MUST close the database. Otherwise - do

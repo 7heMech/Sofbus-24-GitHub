@@ -52,6 +52,7 @@ import java.util.Scanner;
 import java.util.Set;
 import java.util.TimeZone;
 
+import bg.znestorov.sofbus24.automation.VirtualBoardsClient;
 import bg.znestorov.sofbus24.entity.GlobalEntity;
 import bg.znestorov.sofbus24.entity.StationEntity;
 import bg.znestorov.sofbus24.entity.UpdateTypeEnum;
@@ -1725,22 +1726,7 @@ public class Utils {
      * @return the content of the URL address
      */
     public static String readVirtualBoardsUrl(StationEntity station) throws Exception {
-
-        // Create a new scanner to download the URL content
-        try {
-            String requestBody = station.isMetroStationByType()
-                    ? String.format("{\"stop\":\"%s\", \"type\":\"3\"}", Integer.parseInt(station.getNumber()) - 100000)
-                    : String.format("{\"stop\":\"%s\"}", station.getFormattedNumber());
-            Scanner scanner = new Scanner(
-                    openUrlPostConnection(VB_URL_VIRTUAL_TABLE_API, requestBody).getInputStream(),
-                    "UTF-8");
-
-            // The regular expression "\\A" matches the beginning of input. This tells Scanner
-            // to tokenize the entire stream, from beginning to (illogical) next beginning
-            return scanner.useDelimiter("\\A").next();
-        } catch (FileNotFoundException fnfe) {
-            return null;
-        }
+        return VirtualBoardsClient.fetchVirtualBoardsJson(station, false);
     }
 
     public static HttpURLConnection openUrlPostConnection(String url, String requestBody) throws Exception {

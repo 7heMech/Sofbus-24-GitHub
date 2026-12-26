@@ -1,7 +1,6 @@
 package bg.znestorov.sofbus24.databases;
 
-import android.annotation.SuppressLint;
-import android.app.Activity;
+import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
@@ -64,7 +63,7 @@ public class Sofbus24SQLite extends SQLiteOpenHelper {
     // The Android's default system path of the database
     public static final String DB_NAME = "sofbus24.db";
     private static final int DATABASE_VERSION = 1;
-    private final Activity context;
+    private final Context context;
     private SQLiteDatabase dbSofbus24;
 
     /**
@@ -73,9 +72,11 @@ public class Sofbus24SQLite extends SQLiteOpenHelper {
      *
      * @param context the current context
      */
-    public Sofbus24SQLite(Activity context) {
-        super(context, DB_NAME, null, DATABASE_VERSION);
-        this.context = context;
+    public Sofbus24SQLite(Context context) {
+        super(context.getApplicationContext() != null ? context.getApplicationContext() : context,
+                DB_NAME, null, DATABASE_VERSION);
+        this.context = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
     }
 
     @Override
@@ -200,47 +201,46 @@ public class Sofbus24SQLite extends SQLiteOpenHelper {
     }
 
     /**
-     * Copies the stations database from the local assets-folder to the just
-     * created empty database in the system folder, from where it can be
-     * accessed and handled. This is done by transferring ByteStream.
+     * Copies the stations database from the local assets-folder to the system
+     * database path using an atomic temp-file rename so concurrent readers never
+     * observe a partially written database file.
      *
-     * @throws IOException
+     * @throws IOException if copying fails
      */
-    @SuppressLint("WrongConstant")
     private void copyDataBase(InputStream is) throws IOException {
-
-        // Open the local DB as the input stream
-        InputStream myInput;
-        if (is != null) {
-            myInput = is;
-        } else {
-            myInput = context.getAssets().open(DB_NAME);
+        File dbFile = context.getDatabasePath(DB_NAME);
+        File parentDir = dbFile.getParentFile();
+        if (parentDir != null && !parentDir.exists()) {
+            parentDir.mkdirs();
         }
 
-        // Create the folder and an empty database if it is not already created. Add
-        // 'NO_LOCALIZED_COLLATORS' as the database may be created using a different locale
-        context.openOrCreateDatabase(DB_NAME,
-                (SQLiteDatabase.NO_LOCALIZED_COLLATORS | SQLiteDatabase.CREATE_IF_NECESSARY),
-                null);
+        File tmpFile = new File(parentDir, DB_NAME + ".tmp." + Thread.currentThread().getId());
 
-        // Path to the just created empty DB
-        String outFileName = context.getDatabasePath(DB_NAME).getAbsolutePath();
-
-        // Open the empty DB as the output stream
-        OutputStream myOutput = new FileOutputStream(outFileName);
-
-        // Transfer the bytes from the InputFile to the OutputFile
-        byte[] buffer = new byte[1024];
-        int length;
-
-        while ((length = myInput.read(buffer)) > 0) {
-            myOutput.write(buffer, 0, length);
+        try (InputStream myInput = is != null ? is : context.getAssets().open(DB_NAME);
+             OutputStream myOutput = new FileOutputStream(tmpFile)) {
+            byte[] buffer = new byte[8192];
+            int length;
+            while ((length = myInput.read(buffer)) > 0) {
+                myOutput.write(buffer, 0, length);
+            }
+            myOutput.flush();
+        } catch (IOException e) {
+            tmpFile.delete();
+            throw e;
         }
 
-        // Close the streams
-        myOutput.flush();
-        myOutput.close();
-        myInput.close();
+        // Remove stale SQLite sidecar files before swapping the database file
+        new File(dbFile.getAbsolutePath() + "-journal").delete();
+        new File(dbFile.getAbsolutePath() + "-wal").delete();
+        new File(dbFile.getAbsolutePath() + "-shm").delete();
+
+        if (!tmpFile.renameTo(dbFile)) {
+            dbFile.delete();
+            if (!tmpFile.renameTo(dbFile)) {
+                tmpFile.delete();
+                throw new IOException("Could not move copied database into place: " + dbFile);
+            }
+        }
     }
 
 }

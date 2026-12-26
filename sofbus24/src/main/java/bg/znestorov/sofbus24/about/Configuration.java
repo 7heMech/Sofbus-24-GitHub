@@ -1,6 +1,5 @@
 package bg.znestorov.sofbus24.about;
 
-import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.SharedPreferences.Editor;
@@ -19,16 +18,16 @@ public class Configuration {
     /**
      * Creates a configuration file by copying the ready one in the assets
      *
-     * @param context current Activity context
+     * @param context current Context
      */
-    public static void createConfiguration(Activity context) {
+    public static void createConfiguration(Context context) {
 
         if (!isConfigurationExists(context)) {
             editConfiguration(context, new ConfigEntity());
         }
     }
 
-    private static boolean isConfigurationExists(Activity context) {
+    private static boolean isConfigurationExists(Context context) {
 
         SharedPreferences sharedPreferences = context.getSharedPreferences(
                 Constants.CONFIGURATION_PREF_NAME, Context.MODE_PRIVATE);
@@ -64,10 +63,10 @@ public class Configuration {
     /**
      * Edit the configuration file
      *
-     * @param context   the current Activity context
+     * @param context   the current Context
      * @param newConfig the new Configuration object
      */
-    private static void editConfiguration(Activity context,
+    private static void editConfiguration(Context context,
                                           ConfigEntity newConfig) {
 
         SharedPreferences sharedPreferences = context.getSharedPreferences(
@@ -95,10 +94,10 @@ public class Configuration {
     /**
      * Edit the configuration file (only for DBs)
      *
-     * @param context   the current Activity context
+     * @param context   the current Context
      * @param newConfig the new Configuration object
      */
-    public static void editDbConfigurationVersionField(Activity context,
+    public static void editDbConfigurationVersionField(Context context,
                                                        ConfigEntity newConfig) {
 
         editDbConfigurationVersionField(context,
@@ -108,10 +107,10 @@ public class Configuration {
     /**
      * Edit the configuration file (only for DBs)
      *
-     * @param context           the current Activity context
+     * @param context           the current Context
      * @param sofbus24DbVersion the new database version
      */
-    public static void editDbConfigurationVersionField(Activity context,
+    public static void editDbConfigurationVersionField(Context context,
                                                        int sofbus24DbVersion) {
 
         SharedPreferences sharedPreferences = context.getSharedPreferences(
@@ -126,10 +125,10 @@ public class Configuration {
     /**
      * Edit the configuration file (only for Sofbus24 start screen tabs)
      *
-     * @param context   the current Activity context
+     * @param context   the current Context
      * @param newConfig the new Configuration object
      */
-    public static void editTabConfigurationFields(Activity context,
+    public static void editTabConfigurationFields(Context context,
                                                   ConfigEntity newConfig) {
 
         SharedPreferences sharedPreferences = context.getSharedPreferences(

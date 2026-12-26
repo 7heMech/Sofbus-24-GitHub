@@ -58,4 +58,19 @@ public class LanguageChange {
                         context.getBaseContext().getResources()
                                 .getDisplayMetrics());
     }
+
+    /**
+     * Create a Context whose resources use the app's configured language preference
+     * rather than the system locale. Safe for headless components (ContentProvider,
+     * BroadcastReceiver, Service).
+     *
+     * @param context any Context
+     * @return a localized Context for loading string resources
+     */
+    public static Context createLocalizedContext(Context context) {
+        Locale locale = new Locale(getUserLocale(context));
+        Configuration config = new Configuration(context.getResources().getConfiguration());
+        config.setLocale(locale);
+        return context.createConfigurationContext(config);
+    }
 }
