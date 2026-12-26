@@ -50,6 +50,11 @@ class ArrivalsWidgetRenderer {
     private static final float DIGIT_WIDTH = 0.57f;
     private static final float SMALL_TEXT_DIGIT_WIDTH = 6.8f;
 
+    /**
+     * The width of the minutes and the next vehicles in a wide tile
+     */
+    private static final int MAX_MINUTES_WIDTH = 72;
+
     private final Context context;
     private final AppAutomationSource source;
     private final ArrivalsWidgetData data;
@@ -284,7 +289,7 @@ class ArrivalsWidgetRenderer {
         String later;
         if (isTile) {
             int digits = String.valueOf(minutes).length();
-            later = getSideMinutes(vehicles, laterWidth - digits * DIGIT_WIDTH * size - 3);
+            later = getSideMinutes(vehicles, Math.min(MAX_MINUTES_WIDTH, laterWidth) - digits * DIGIT_WIDTH * size - 3);
         } else if (isCell && isMetro) {
             later = arrival.getDirection();
         } else if (isLine && (isArrivalTime || isBothTimes)) {
@@ -324,6 +329,10 @@ class ArrivalsWidgetRenderer {
                 isBothTimes && !(isCell && isMetro) ? View.VISIBLE : View.GONE);
         views.setTextViewText(R.id.arrivals_widget_later, later);
         if (isTile) {
+            // Keep the next vehicles near the minutes if the tile is wide
+            float density = context.getResources().getDisplayMetrics().density;
+            views.setViewPadding(R.id.arrivals_widget_later, 0, 0,
+                    Math.round(Math.max(0, laterWidth - MAX_MINUTES_WIDTH) * density), 0);
             views.setTextViewText(R.id.arrivals_widget_next_time,
                     getLater(vehicles, true, 2, laterWidth - 20));
             views.setViewVisibility(R.id.arrivals_widget_next_time,
