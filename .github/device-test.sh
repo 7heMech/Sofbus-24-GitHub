@@ -1,171 +1,59 @@
 #!/usr/bin/env bash
-# Runs on a CI emulator with the debug APK in ./apk. Temporary, drop before a PR.
+PREF_KEY=automationAllowSavedStops
+# Acceptance test written from the contract. Needs PREF_KEY = the opt-in switch's preference key.
 set -uo pipefail
-mkdir -p device-out
-trap 'timeout 20 adb logcat -d > device-out/logcat.txt || true' EXIT
+adb(){ timeout 60 "$(type -P adb)" "$@"; }
+P=bg.znestorov.sofbus24.main; A=content://$P.api/v1; O=device-out; mkdir -p $O
+pass=0; fail=0
+ok(){ pass=$((pass+1)); echo "PASS $1"; }
+no(){ fail=$((fail+1)); echo "FAIL $1"; echo "$2" | head -5 | cut -c1-400 | sed 's/^/     /'; }
+has(){ if grep -qE -- "$2" <<<"$3"; then ok "$1"; else no "$1" "$3"; fi; }
+hasnt(){ if grep -qE -- "$2" <<<"$3"; then no "$1" "$3"; else ok "$1"; fi; }
+q(){ adb shell "content query --uri '$A/$1'" 2>&1; }
+crash(){ local c; c=$(adb logcat -d | grep -A12 'FATAL EXCEPTION'); if [ -z "$c" ]; then ok "no crash: $1"; else no "no crash: $1" "$c"; fi; adb logcat -c; }
 
-PKG="bg.znestorov.sofbus24.main"
-AUTH="${PKG}.api"
-API_LEVEL="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
-FAILURES=0
+adb root >/dev/null; sleep 3; adb wait-for-device
+adb install -r apk/*.apk >/dev/null || exit 1
+adb logcat -c; D=/data/data/$P
 
-fail() {
-  echo "FAIL: $*" >&2
-  FAILURES=$((FAILURES + 1))
-}
+SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+n(){ grep -c '^Row' <<<"$1"; }
+echo "== parallel first contact"
+for i in 1 2 3 4 5 6 7 8; do (q 'arrivals?stop=0012' > $O/par$i.txt) & done; wait
+g=0; for i in 1 2 3 4 5 6 7 8; do grep -q 'Row: 0' $O/par$i.txt && g=$((g+1)); done
+[ $g = 8 ] && ok "8 parallel cold queries" || no "8 parallel cold queries ($g ok)" "$(cat $O/par*.txt | grep -v Row)"
+crash "parallel"
+echo "== search"
+for u in 'орлов' 'Орлов' 'ОРЛОВ' 'orlov' 'Orlov' '1287' '12' "o'"; do r=$(q "stops?query=$u"); echo "INFO query=$u rows=$(n "$r") $(head -1 <<<"$r" | cut -c1-110)"; done
+has "lower case Cyrillic search" 'ОРЛОВ|Орлов|ORLOV|Orlov' "$(q 'stops?query=орлов')"
+has "Latin search" 'ОРЛОВ|Орлов|ORLOV|Orlov' "$(q 'stops?query=orlov')"
+crash "search"
+echo "== metro"
+M=$(q 'stops?query=сердика&type=metro' | grep -oE 'stop=[0-9]{6}' | head -1 | cut -d= -f2); r=$(q "arrivals?stop=$M"); echo "INFO metro stop=$M rows=$(n "$r")"; head -2 <<<"$r" | cut -c1-260
+has "metro arrivals" 'type=metro' "$r"
+echo "== saved stops and plugin"
+adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 10; adb shell am force-stop $P
+F=$D/databases/favourites.db; U=$(adb shell stat -c %U $D | tr -d '\r')
+adb shell "sqlite3 $F \"CREATE TABLE IF NOT EXISTS favourites(id INTEGER PRIMARY KEY,name TEXT NOT NULL,latitude TEXT NOT NULL,longitude TEXT NOT NULL,codeo TEXT NOT NULL,date_added TEXT NOT NULL,date_last_access TEXT NOT NULL,usage_count INTEGER NOT NULL,position INTEGER NOT NULL); PRAGMA user_version=3; INSERT OR REPLACE INTO favourites VALUES(12,'Тест','42.7','23.3','','2026-01-01','2026-01-01',1,1),(1287,'Втора','42.7','23.3','','2026-01-01','2026-01-01',1,2);\"; chown $U:$U $F*; restorecon $F*"
+X=$D/shared_prefs/${P}_preferences.xml
+adb shell "am force-stop $P; mkdir -p $D/shared_prefs; [ -f $X ] || echo '<map></map>' > $X; sed -i 's#<map */>#<map></map>#; /name=\"$PREF_KEY\"/d; s#</map>#<boolean name=\"$PREF_KEY\" value=\"true\" /></map>#' $X; chown -R $U:$U $D/shared_prefs; restorecon -R $D/shared_prefs"
 
-assert_contains() {
-  local label="$1"
-  local haystack="$2"
-  local needle="$3"
-  if printf '%s' "$haystack" | grep -Fq "$needle"; then
-    echo "PASS: ${label} (matched '${needle}')"
-  else
-    echo "FAIL: ${label} (expected '${needle}')" >&2
-    echo "  actual: ${haystack}" >&2
-    FAILURES=$((FAILURES + 1))
-  fi
-}
-
-echo "=== Emulator API level: ${API_LEVEL} ==="
-echo "sofiatraffic.bg from the runner:"
-SOFIA_PROBE="$(curl -s -m 20 -o /dev/null -w '%{http_code} %{time_total}s' https://www.sofiatraffic.bg/bg/get-envs || echo '000 0s')"
-echo "${SOFIA_PROBE}"
-SOFIA_HTTP_CODE="$(printf '%s' "$SOFIA_PROBE" | awk '{print $1}')"
-
-adb install -r apk/*.apk || exit 1
-adb shell pm clear "${PKG}" || true
-adb logcat -c
-
-echo "=== 1. Cold ContentProvider queries BEFORE app has ever been opened ==="
-STOPS_CYRILLIC="$(timeout 30 adb shell "content query --uri 'content://${AUTH}/v1/stops?query=%D0%BE%D1%80%D0%BB%D0%BE%D0%B2&limit=5'" | tr -d '\r')"
-echo "stops?query=орлов:" | tee -a device-out/api-checks.txt
-echo "${STOPS_CYRILLIC}" | tee -a device-out/api-checks.txt
-assert_contains "cold Cyrillic stop lookup (/v1/stops?query=орлов)" "${STOPS_CYRILLIC}" "ОРЛОВ"
-
-STOPS_NUM="$(timeout 30 adb shell "content query --uri 'content://${AUTH}/v1/stops?query=12&limit=5'" | tr -d '\r')"
-echo "stops?query=12:" | tee -a device-out/api-checks.txt
-echo "${STOPS_NUM}" | tee -a device-out/api-checks.txt
-assert_contains "cold numeric stop lookup (/v1/stops?query=12)" "${STOPS_NUM}" "stop=0012"
-
-echo "=== 2. Privacy gate (default OFF) ==="
-SAVED_CALL="$(timeout 30 adb shell "content call --uri 'content://${AUTH}' --method query --arg '/v1/saved'" | tr -d '\r')"
-echo "call /v1/saved: ${SAVED_CALL}" | tee -a device-out/api-checks.txt
-assert_contains "privacy gate on /v1/saved" "${SAVED_CALL}" "status=access_disabled"
-
-ARR_SAVED_CALL="$(timeout 30 adb shell "content call --uri 'content://${AUTH}' --method query --arg '/v1/arrivals'" | tr -d '\r')"
-echo "call /v1/arrivals: ${ARR_SAVED_CALL}" | tee -a device-out/api-checks.txt
-assert_contains "privacy gate on /v1/arrivals" "${ARR_SAVED_CALL}" "status=access_disabled"
-
-ARR_LINE_CALL="$(timeout 30 adb shell "content call --uri 'content://${AUTH}' --method query --arg '/v1/arrivals?line=76'" | tr -d '\r')"
-echo "call /v1/arrivals?line=76: ${ARR_LINE_CALL}" | tee -a device-out/api-checks.txt
-assert_contains "privacy gate on /v1/arrivals?line=76" "${ARR_LINE_CALL}" "status=access_disabled"
-
-SAVED_QUERY="$(timeout 30 adb shell "content query --uri 'content://${AUTH}/v1/saved'" | tr -d '\r')"
-assert_contains "/v1/saved returns empty cursor when disabled" "${SAVED_QUERY}" "No result found"
-
-echo "=== 3. Error statuses & input validation ==="
-NOT_FOUND_CALL="$(timeout 30 adb shell "content call --uri 'content://${AUTH}' --method query --arg '/v1/arrivals?stop=9999'" | tr -d '\r')"
-echo "call stop=9999: ${NOT_FOUND_CALL}" | tee -a device-out/api-checks.txt
-assert_contains "unknown stop returns stop_not_found" "${NOT_FOUND_CALL}" "status=stop_not_found"
-
-BAD_STOP_CALL="$(timeout 30 adb shell "content call --uri 'content://${AUTH}' --method query --arg '/v1/arrivals?stop=abc'" | tr -d '\r')"
-assert_contains "malformed stop returns bad_request" "${BAD_STOP_CALL}" "status=bad_request"
-
-BAD_TYPE_CALL="$(timeout 30 adb shell "content call --uri 'content://${AUTH}' --method query --arg '/v1/arrivals?stop=0012&type=rocket'" | tr -d '\r')"
-assert_contains "invalid type returns bad_request" "${BAD_TYPE_CALL}" "status=bad_request"
-
-BAD_LIMIT_CALL="$(timeout 30 adb shell "content call --uri 'content://${AUTH}' --method query --arg '/v1/arrivals?stop=0012&limit=0'" | tr -d '\r')"
-assert_contains "invalid limit returns bad_request" "${BAD_LIMIT_CALL}" "status=bad_request"
-
-BAD_PATH_CALL="$(timeout 30 adb shell "content call --uri 'content://${AUTH}' --method query --arg '/v1/unknown'" | tr -d '\r')"
-assert_contains "unknown path returns bad_request" "${BAD_PATH_CALL}" "status=bad_request"
-
-echo "=== 4. Live arrivals query (/v1/arrivals?stop=0012) ==="
-ARR_0012_CALL="$(timeout 30 adb shell "content call --uri 'content://${AUTH}' --method query --arg '/v1/arrivals?stop=0012'" | tr -d '\r')"
-ARR_0012_QUERY="$(timeout 30 adb shell "content query --uri 'content://${AUTH}/v1/arrivals?stop=0012&limit=5'" | tr -d '\r')"
-echo "call /v1/arrivals?stop=0012: ${ARR_0012_CALL}" | tee -a device-out/api-checks.txt
-echo "query /v1/arrivals?stop=0012&limit=5:" | tee -a device-out/api-checks.txt
-echo "${ARR_0012_QUERY}" | tee -a device-out/api-checks.txt
-if [ "${SOFIA_HTTP_CODE}" = "200" ]; then
-  if printf '%s' "${ARR_0012_CALL}" | grep -Eq "status=(ok|no_arrivals)"; then
-    echo "PASS: live arrivals returned valid non-error status"
-  else
-    echo "NOTE: runner reached get-envs (HTTP 200), but emulator got: ${ARR_0012_CALL}"
-    if printf '%s' "${ARR_0012_CALL}" | grep -Fq "status=network_error"; then
-      echo "NOTE: emulator network could not complete getVirtualTable (reported as network_error)"
-    else
-      fail "unexpected live arrivals status: ${ARR_0012_CALL}"
-    fi
-  fi
-else
-  echo "NOTE: runner could not reach sofiatraffic.bg (HTTP ${SOFIA_HTTP_CODE}); skipping live arrivals pass check"
+t0=$(date +%s%N); q arrivals >/dev/null; t1=$(date +%s%N); q arrivals >/dev/null; t2=$(date +%s%N)
+echo "INFO saved arrivals cold $(((t1-t0)/1000000)) ms, repeated $(((t2-t1)/1000000)) ms"
+adb shell am force-stop $P
+R=$(adb shell cmd package query-receivers --brief -a com.twofortyfouram.locale.intent.action.FIRE_SETTING | grep -oE "$P/[A-Za-z0-9_.]+" | head -1); echo "INFO receiver $R"
+b=$(adb shell "am broadcast --include-stopped-packages -a com.twofortyfouram.locale.intent.action.FIRE_SETTING -n $R" 2>&1); echo "$b" | tail -2 | cut -c1-300
+has "plugin answers with the app stopped" 'result=-1' "$b"
+crash "plugin"
+if [ "$SDK" -ge 34 ]; then
+  echo "== hostile completion intent"
+  adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8; adb logcat -c
+  T=net.dinglisch.android.tasker
+  C="intent:#Intent;S.$T.EXTRA_CALL_SERVICE_PACKAGE=$P;S.$T.EXTRA_CALL_SERVICE=bg.znestorov.sofbus24.main.GcmMessageHandler;B.$T.EXTRA_CALL_SERVICE_FOREGROUND=false;end"
+  adb shell "am broadcast --async -a com.twofortyfouram.locale.intent.action.FIRE_SETTING -n $R --es $T.extras.COMPLETION_INTENT '$C'" | tail -1
+  sleep 9; adb logcat -d > $O/hostile.txt
+  adb logcat -b events -d | grep GcmMessageHandler | tail -3 | cut -c1-200
+  h=$( { cat $O/hostile.txt; adb logcat -b events -d; } | grep GcmMessageHandler)
+  [ -z "$h" ] && ok "another app can't start a private service" || no "another app can't start a private service" "$h"
 fi
-
-echo "=== 5. Tasker / Locale FIRE_SETTING broadcast (cold, privacy gate) ==="
-TASKER_OUT="$(timeout 30 adb shell "am broadcast -a com.twofortyfouram.locale.intent.action.FIRE_SETTING -n ${PKG}/bg.znestorov.sofbus24.automation.tasker.TaskerFireReceiver" | tr -d '\r')"
-echo "Tasker broadcast: ${TASKER_OUT}" | tee -a device-out/api-checks.txt
-assert_contains "Tasker receiver returns RESULT_CODE_FAILED (2) when saved stops disabled" "${TASKER_OUT}" "result=2"
-
-echo "=== 6. Tasker config screen smoke test ==="
-timeout 20 adb shell "am start -a com.twofortyfouram.locale.intent.action.EDIT_SETTING -n ${PKG}/bg.znestorov.sofbus24.automation.tasker.TaskerEditActivity" || true
-sleep 3
-adb exec-out screencap -p > device-out/tasker-edit.png || true
-
-echo "=== 7. Deep links (cold start + bad input safety) ==="
-adb shell am force-stop "${PKG}"
-timeout 20 adb shell "am start -a android.intent.action.VIEW -d 'sofbus24://stop/0012'"
-sleep 5
-TOP_ACT="$(timeout 20 adb shell "dumpsys activity activities | grep -E 'mResumedActivity|mFocusedActivity|topResumedActivity'" | tr -d '\r' || true)"
-echo "Top activity after sofbus24://stop/0012: ${TOP_ACT}" | tee -a device-out/api-checks.txt
-assert_contains "deep link opens VirtualBoardsTime" "${TOP_ACT}" "VirtualBoardsTime"
-adb exec-out screencap -p > device-out/deeplink-0012.png || true
-
-timeout 20 adb shell "am start -a android.intent.action.VIEW -d 'sofbus24://stop/0012?line=76'"
-sleep 4
-timeout 20 adb shell "am start -a android.intent.action.VIEW -d 'sofbus24://stop/invalid'"
-sleep 2
-timeout 20 adb shell "am start -a android.intent.action.VIEW -d 'sofbus24://bad'"
-sleep 2
-
-echo "=== 8. Standard launcher smoke test ==="
-adb shell am force-stop "${PKG}"
-timeout 20 adb shell monkey -p "${PKG}" -c android.intent.category.LAUNCHER 1
-sleep 8
-adb exec-out screencap -p > device-out/launch.png || true
-
-if [ "${API_LEVEL}" -ge 36 ]; then
-  echo "=== 9. Android 16+ AppFunctions check (API ${API_LEVEL}) ==="
-  timeout 20 adb shell cmd app_function help > device-out/appfunctions-help.txt 2>&1 || true
-  APPFN_LIST=""
-  APPFN_DUMP=""
-  for i in 1 2 3 4 5 6; do
-    APPFN_LIST="$(timeout 20 adb shell cmd app_function list-app-functions --package "${PKG}" 2>&1 | tr -d '\r' || true)"
-    APPFN_DUMP="$(timeout 20 adb shell dumpsys app_function 2>&1 | tr -d '\r' || true)"
-    if printf '%s\n%s' "${APPFN_LIST}" "${APPFN_DUMP}" | grep -Fq "getArrivals"; then
-      break
-    fi
-    sleep 3
-  done
-  {
-    echo "--- cmd app_function list-app-functions ---"
-    echo "${APPFN_LIST}"
-    echo "--- dumpsys app_function (filtered) ---"
-    printf '%s\n' "${APPFN_DUMP}" | grep -n -C 5 "sofbus24\|getArrivals\|listSavedStops\|findStops" || true
-  } | tee device-out/appfunctions.txt
-
-  COMBINED_APPFN="${APPFN_LIST}"$'\n'"${APPFN_DUMP}"
-  assert_contains "AppFunctions indexed listSavedStops" "${COMBINED_APPFN}" "listSavedStops"
-  assert_contains "AppFunctions indexed getArrivals" "${COMBINED_APPFN}" "getArrivals"
-  assert_contains "AppFunctions indexed findStops" "${COMBINED_APPFN}" "findStops"
-fi
-
-if timeout 20 adb logcat -d | grep -A15 'FATAL EXCEPTION'; then
-  fail "FATAL EXCEPTION observed in logcat"
-fi
-
-if [ "${FAILURES}" -ne 0 ]; then
-  echo "Device checks finished with ${FAILURES} failure(s)." >&2
-  exit 1
-fi
-echo "All device checks passed."
+echo "TOTAL pass=$pass fail=$fail"
