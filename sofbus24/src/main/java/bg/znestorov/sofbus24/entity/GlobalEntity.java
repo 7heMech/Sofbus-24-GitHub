@@ -2,13 +2,17 @@ package bg.znestorov.sofbus24.entity;
 
 import android.annotation.SuppressLint;
 import android.app.Application;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.preference.PreferenceManager;
 
 import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.GoogleApiAvailability;
 
+import bg.znestorov.sofbus24.automation.ArrivalsWidget;
 import bg.znestorov.sofbus24.main.HomeScreenSelect;
 import bg.znestorov.sofbus24.main.R;
+import bg.znestorov.sofbus24.utils.Constants;
 import bg.znestorov.sofbus24.utils.HmsUtils;
 
 /**
@@ -37,6 +41,17 @@ public class GlobalEntity extends Application {
     private boolean isHomeScreenChanged = false;
     // Indicates if the home activity is changed
     private boolean isHomeActivityChanged = false;
+    // The preferences keep only a weak reference to the listener
+    private final SharedPreferences.OnSharedPreferenceChangeListener widgetListener =
+            new SharedPreferences.OnSharedPreferenceChangeListener() {
+                @Override
+                public void onSharedPreferenceChanged(SharedPreferences preferences, String key) {
+                    if (Constants.PREFERENCE_KEY_TIME_TYPE.equals(key)
+                            || Constants.PREFERENCE_KEY_APP_LANGUAGE.equals(key)) {
+                        ArrivalsWidget.drawAll(GlobalEntity.this);
+                    }
+                }
+            };
 
     @Override
     public void onCreate() {
@@ -44,6 +59,10 @@ public class GlobalEntity extends Application {
 
         // Initialize Sofbus 24 prerequisites
         initialize();
+
+        // The widgets use the same settings
+        PreferenceManager.getDefaultSharedPreferences(this)
+                .registerOnSharedPreferenceChangeListener(widgetListener);
     }
 
     public HomeScreenSelect getHssContext() {

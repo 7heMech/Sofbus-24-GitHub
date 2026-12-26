@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.CheckBox;
 import android.widget.Toast;
 
 import bg.znestorov.sofbus24.main.R;
@@ -15,6 +16,7 @@ import bg.znestorov.sofbus24.main.R;
 public class ArrivalsWidgetActivity extends AutomationPluginActivity {
 
     private int widgetId;
+    private CheckBox directionsView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -29,11 +31,14 @@ public class ArrivalsWidgetActivity extends AutomationPluginActivity {
 
         stopView.setHint(null);
         findViewById(R.id.automation_plugin_info).setVisibility(View.GONE);
+        directionsView = (CheckBox) findViewById(R.id.arrivals_widget_directions);
+        directionsView.setVisibility(View.VISIBLE);
 
         // The settings of an existing widget can be changed on Android 9+
         if (savedInstanceState == null) {
             stopView.setText(ArrivalsWidget.getSettings(this).getString(ArrivalsWidget.KEY_STOP + widgetId, null));
             lineView.setText(ArrivalsWidget.getSettings(this).getString(ArrivalsWidget.KEY_LINE + widgetId, null));
+            directionsView.setChecked(ArrivalsWidget.getSettings(this).getBoolean(ArrivalsWidget.KEY_DIRECTIONS + widgetId, false));
         }
     }
 
@@ -53,6 +58,7 @@ public class ArrivalsWidgetActivity extends AutomationPluginActivity {
         ArrivalsWidget.getSettings(this).edit()
                 .putString(ArrivalsWidget.KEY_STOP + widgetId, stop)
                 .putString(ArrivalsWidget.KEY_LINE + widgetId, line.isEmpty() ? null : line)
+                .putBoolean(ArrivalsWidget.KEY_DIRECTIONS + widgetId, directionsView.isChecked())
                 .apply();
         sendBroadcast(ArrivalsWidget.createUpdateIntent(this, widgetId));
 

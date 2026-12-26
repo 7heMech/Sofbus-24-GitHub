@@ -44,6 +44,15 @@
             android:importantForAutofill="no"
             android:inputType="textNoSuggestions" />
 
+        <!-- Only for the widget -->
+        <CheckBox
+            android:id="@+id/arrivals_widget_directions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/arrivals_widget_directions"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/automation_plugin_info"
             android:layout_width="match_parent"
