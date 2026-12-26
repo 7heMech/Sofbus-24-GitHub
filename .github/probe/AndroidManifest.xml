@@ -7,7 +7,7 @@
     </queries>
     <application>
         <activity android:name="probe.app.WidgetHost" android:exported="true"
-            android:configChanges="orientation|screenSize|keyboard|keyboardHidden"
+            android:configChanges="orientation|screenSize|uiMode|keyboard|keyboardHidden"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
     <instrumentation android:name="probe.app.Probe" android:targetPackage="probe.app" />

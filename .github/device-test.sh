@@ -214,7 +214,10 @@ MINUTES_VIEW='text="[0-9]+ (min|мин)" resource-id="[^"]*arrivals_widget_minut
 resize() { adb shell input tap 160 580; sleep 3; }
 # type_stop NUMBER - type the stop in the settings of the widget
 type_stop() {
-  tap 'automation_plugin_stop"'; adb shell input text "$1"; sleep 1
+  for i in 1 2 3; do
+    tap 'automation_plugin_stop"'; adb shell input text "$1"; sleep 1
+    grep -q "text=\"$1\"" <<<"$(screen)" && break
+  done
   grep -q 'mInputShown=true' <<<"$(adb shell dumpsys input_method)" && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
   tap automation_plugin_save; }
 widget_settings() { adb shell "run-as $PKG cat shared_prefs/arrivals_widget.xml" 2>&1; }
@@ -229,7 +232,7 @@ shot widget
 check "widget is configured" 'configured=-1' "$(adb logcat -d -s WidgetHost)"
 check "widget settings are saved" 'stop_[0-9]+">1287<' "$(widget_settings)"
 UI=$(screen)
-check "widget shows the stop" 'text="PL. ORLOV MOST"' "$UI"
+check "widget shows the stop" 'text="PL. ORLOV MOST \(1287\)"' "$UI"
 if [ $NETWORK = 1 ]; then
   check "widget shows the arrivals" "$ROW" "$UI"
   check "widget shows the minutes" "$MINUTES_VIEW" "$UI"
@@ -262,12 +265,13 @@ if [ $NETWORK = 1 ]; then
   shot widget-metro-dark
   check "typed metro stop in Bulgarian" 'text="[0-9]+ мин"' "$(screen)"
   resize; shot widget-metro-dark-tiles
-  adb shell cmd uimode night no > /dev/null 2>&1
-  preferences true en
 fi
 # Without the flags only the existing task is shown
 adb shell am start -W -f 0x10008000 -n probe.app/.WidgetHost --ez delete true > /dev/null; sleep 5
 if grep -q 'stop_' <<<"$(widget_settings)"; then fail "settings of a deleted widget" "$(widget_settings)"; else pass "settings of a deleted widget"; fi
+# After the deletion, because a stopped application isn't notified about it
+adb shell cmd uimode night no > /dev/null 2>&1
+preferences true en
 
 if [ "$SDK" -ge 36 ]; then
   # The launchers are different, so this is only for the screenshots
