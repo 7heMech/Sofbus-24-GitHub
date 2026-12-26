@@ -33,6 +33,10 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.txt'
         }
     }
+    testOptions {
+        // The android.jar used in the unit tests has no implementation (e.g. for the logs)
+        unitTests.returnDefaultValues = true
+    }
     namespace 'bg.znestorov.sofbus24.main'
     lint {
         disable 'FragmentTagUsage', 'NonConstantResourceId', 'ObsoleteSdkInt', 'IconColors', 'IconDipSize', 'IconDuplicatesConfig', 'IconLocation'
@@ -75,4 +79,7 @@ dependencies {
 
     // Image libraries
     implementation files('libs/universal-image-loader-1.9.5.jar')
+
+    // Test libraries
+    testImplementation 'junit:junit:4.13.2'
 }
