@@ -208,7 +208,15 @@ shot() { adb exec-out screencap -p > "device-out/$1.png"; }
 # configure - choose the stop in the settings of the widget
 configure() {
   tap automation_plugin_choose_stop && tap 'text="[^"]*\(1287\)"' && shot widget-settings && tap automation_plugin_save; }
-ROW='text="[^"]+ → [^"]+ · [0-9]+ min \([0-9]{2}:[0-9]{2}\)'
+ROW='text="[^"]+" resource-id="[^"]*arrivals_widget_direction"'
+MINUTES_VIEW='text="[0-9]+ (min|мин)" resource-id="[^"]*arrivals_widget_minutes"'
+# resize - tap on the background of the test launcher
+resize() { adb shell input tap 160 580; sleep 3; }
+# type_stop NUMBER - type the stop in the settings of the widget
+type_stop() {
+  tap 'automation_plugin_stop"'; adb shell input text "$1"; sleep 1
+  grep -q 'mInputShown=true' <<<"$(adb shell dumpsys input_method)" && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
+  tap automation_plugin_save; }
 widget_settings() { adb shell "run-as $PKG cat shared_prefs/arrivals_widget.xml" 2>&1; }
 preferences true en
 adb shell appwidget grantbind --package probe.app --user 0
@@ -221,9 +229,15 @@ shot widget
 check "widget is configured" 'configured=-1' "$(adb logcat -d -s WidgetHost)"
 check "widget settings are saved" 'stop_[0-9]+">1287<' "$(widget_settings)"
 UI=$(screen)
-check "widget shows the stop" 'text="[^"]+ \(1287\)"' "$UI"
+check "widget shows the stop" 'text="PL. ORLOV MOST"' "$UI"
 if [ $NETWORK = 1 ]; then
   check "widget shows the arrivals" "$ROW" "$UI"
+  check "widget shows the minutes" "$MINUTES_VIEW" "$UI"
+  resize; shot widget-tiles; UI=$(screen)
+  check "low widget has tiles" "$MINUTES_VIEW" "$UI"
+  if grep -qE "$ROW" <<<"$UI"; then fail "low widget has no rows" "$UI"; else pass "low widget has no rows"; fi
+  resize
+  check "high widget has rows again" "$ROW" "$(screen)"
   # Wait for the cache to expire
   sleep 32
   adb shell svc wifi disable; adb shell svc data disable; sleep 8
@@ -240,6 +254,17 @@ fi
 tap arrivals_widget_stop; sleep 6
 check "widget opens the arrivals" 'VirtualBoardsTime' "$(top)"
 shot widget-tapped
+if [ $NETWORK = 1 ]; then
+  preferences true bg
+  adb shell cmd uimode night yes > /dev/null 2>&1
+  adb shell am start -W -f 0x10008000 -n probe.app/.WidgetHost > /dev/null; sleep 3
+  type_stop 100007; sleep 9
+  shot widget-metro-dark
+  check "typed metro stop in Bulgarian" 'text="[0-9]+ мин"' "$(screen)"
+  resize; shot widget-metro-dark-tiles
+  adb shell cmd uimode night no > /dev/null 2>&1
+  preferences true en
+fi
 # Without the flags only the existing task is shown
 adb shell am start -W -f 0x10008000 -n probe.app/.WidgetHost --ez delete true > /dev/null; sleep 5
 if grep -q 'stop_' <<<"$(widget_settings)"; then fail "settings of a deleted widget" "$(widget_settings)"; else pass "settings of a deleted widget"; fi
@@ -272,7 +297,18 @@ if [ "$SDK" -ge 36 ]; then
   # Hide the frame for resizing
   adb shell input keyevent KEYCODE_HOME; sleep 2
   shot home-screen
-  if grep -q arrivals_widget_text <<<"$(screen)"; then pass "widget on the home screen"
+  if grep -q arrivals_widget_stop <<<"$(screen)"; then pass "widget on the home screen"
+    # Drag the bottom handle of the frame for resizing, which is shown after a long press
+    read -r X1 Y1 X2 Y2 <<<"$(screen | grep -oE '<node [^>]*>' | grep 'resource-id="android:id/background"' | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')"
+    X=$(((X1 + X2) / 2)); Y=$(((Y1 + Y2) / 2))
+    adb shell input swipe $X $Y $X $Y 1200; sleep 2
+    shot home-screen-frame
+    adb shell input swipe $X $Y2 $X $((Y1 + 60)) 1500; sleep 3
+    adb shell input keyevent KEYCODE_HOME; sleep 2
+    shot home-screen-low
+    UI=$(screen)
+    if grep -qE "$MINUTES_VIEW" <<<"$UI" && ! grep -qE "$ROW" <<<"$UI"; then pass "low widget on the home screen"
+    else echo "SKIP: the widget isn't resized on the home screen"; fi
   else echo "SKIP: the widget can't be added to this launcher automatically"; screen > device-out/launcher-5.xml; fi
 fi
 preferences false en
