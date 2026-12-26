@@ -181,10 +181,10 @@ par_wait() {
 }
 
 ROW='text="[^"]+" resource-id="[^"]*arrivals_widget_direction"'
-LATER_VIEW='text="[0-9]+(, [0-9]+)?" resource-id="[^"]*arrivals_widget_later"'
+LATER_VIEW='text="[0-9]+((, |&#10;)[0-9]+)?" resource-id="[^"]*arrivals_widget_later"'
 TIME_VIEW='text=":[0-9]{2}" resource-id="[^"]*arrivals_widget_time"'
-NEXT_TIME_VIEW='text="([0-9]{2})?:[0-9]{2}" resource-id="[^"]*arrivals_widget_next_time"'
-MINUTES_VIEW='text="([0-9](m|м)|[0-9]{2,3})" resource-id="[^"]*arrivals_widget_minutes"'
+NEXT_TIME_VIEW='text="([0-9]{2})?:[0-9]{2}[0-9: ]*" resource-id="[^"]*arrivals_widget_next_time"'
+MINUTES_VIEW='text="[0-9]{1,3}" resource-id="[^"]*arrivals_widget_minutes"'
 CLOCK_VIEW='text="[0-9]{2}:[0-9]{2}" resource-id="[^"]*arrivals_widget_minutes"'
 
 configure() {
