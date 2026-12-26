@@ -280,9 +280,9 @@ class ArrivalsWidgetRenderer {
         }
 
         // There is a place only for one of them next to the minutes
-        boolean isRepeated = repeatedLines.contains(getName(arrival));
+        boolean isMetro = ApiInput.TYPE_METRO.equals(arrival.getType());
         String later;
-        if (isCell && isRepeated) {
+        if (isCell && isMetro) {
             later = arrival.getDirection();
         } else if (isLine && (isArrivalTime || isBothTimes)) {
             later = "";
@@ -314,7 +314,7 @@ class ArrivalsWidgetRenderer {
         views.setTextViewTextSize(R.id.arrivals_widget_minutes, TypedValue.COMPLEX_UNIT_DIP, size);
         views.setTextViewText(R.id.arrivals_widget_time, arrival.getTime().substring(2));
         views.setViewVisibility(R.id.arrivals_widget_time,
-                isBothTimes && !(isCell && isRepeated) ? View.VISIBLE : View.GONE);
+                isBothTimes && !(isCell && isMetro) ? View.VISIBLE : View.GONE);
         views.setTextViewText(R.id.arrivals_widget_later, later);
         if (isTile) {
             views.setTextViewText(R.id.arrivals_widget_next_time,
@@ -325,9 +325,9 @@ class ArrivalsWidgetRenderer {
         if (isDirection || isLine) {
             views.setTextViewText(R.id.arrivals_widget_direction, arrival.getDirection());
             views.setViewVisibility(R.id.arrivals_widget_direction,
-                    isDirection || isRepeated ? View.VISIBLE : View.GONE);
+                    isDirection || isMetro ? View.VISIBLE : View.GONE);
         }
-        if (isDirection) {
+        if (isDirection || isCell || isTimeTile) {
             views.setViewVisibility(R.id.arrivals_widget_later,
                     later.isEmpty() ? View.GONE : View.VISIBLE);
         }
