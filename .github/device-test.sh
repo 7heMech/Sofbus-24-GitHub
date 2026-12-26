@@ -455,7 +455,11 @@ run_widget_core() {
     if grep -qE "$ROW" <<<"$UI"; then fail "widget replaces the old arrivals" "$UI"; else pass "widget replaces the old arrivals"; fi
     wait_net_up
     UI_HINT="$UI" tap arrivals_widget_refresh 5 0.3
-    wait_screen "$ROW" 15 || true
+    if ! wait_screen "$ROW" 10; then
+      echo "NOTE: tapped again, the first tap may have joined the request that was started offline"
+      UI_HINT="$UI" tap arrivals_widget_refresh 5 0.3
+      wait_screen "$ROW" 15 || true
+    fi
     check "widget is refreshed" "$ROW" "$UI"
   fi
   UI_HINT="$UI" tap arrivals_widget_stop 5 0.3

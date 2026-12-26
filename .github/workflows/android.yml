@@ -79,20 +79,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: '24',   target: default,     shard: api,      cache_save: true,  emu_bin_save: true  }
-          - { api: '24',   target: default,     shard: widget,   cache_save: false, emu_bin_save: false }
-          - { api: '36',   target: google_apis, shard: api,      cache_save: true,  emu_bin_save: false }
-          - { api: '36',   target: google_apis, shard: widget,   cache_save: false, emu_bin_save: false }
-          - { api: '36',   target: google_apis, shard: launcher, cache_save: false, emu_bin_save: false }
-          - { api: '36',   target: google_apis, shard: ui,       cache_save: false, emu_bin_save: false }
-          - { api: '36.1', target: google_apis, shard: api,      cache_save: true,  emu_bin_save: false }
-          - { api: '36.1', target: google_apis, shard: widget,   cache_save: false, emu_bin_save: false }
-          - { api: '36.1', target: google_apis, shard: launcher, cache_save: false, emu_bin_save: false }
-          - { api: '36.1', target: google_apis, shard: ui,       cache_save: false, emu_bin_save: false }
-          - { api: '37.0', target: google_apis, shard: api,      cache_save: true,  emu_bin_save: false }
-          - { api: '37.0', target: google_apis, shard: widget,   cache_save: false, emu_bin_save: false }
-          - { api: '37.0', target: google_apis, shard: launcher, cache_save: false, emu_bin_save: false }
-          - { api: '37.0', target: google_apis, shard: ui,       cache_save: false, emu_bin_save: false }
+          - { api: '24',   target: default,     shard: api }
+          - { api: '24',   target: default,     shard: widget }
+          - { api: '36',   target: google_apis, shard: api }
+          - { api: '36',   target: google_apis, shard: widget }
+          - { api: '36',   target: google_apis, shard: launcher }
+          - { api: '36',   target: google_apis, shard: ui }
+          - { api: '36.1', target: google_apis, shard: api }
+          - { api: '36.1', target: google_apis, shard: widget }
+          - { api: '36.1', target: google_apis, shard: launcher }
+          - { api: '36.1', target: google_apis, shard: ui }
+          - { api: '37.0', target: google_apis, shard: api }
+          - { api: '37.0', target: google_apis, shard: widget }
+          - { api: '37.0', target: google_apis, shard: launcher }
+          - { api: '37.0', target: google_apis, shard: ui }
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
@@ -100,37 +100,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Restore emulator binary cache
-        id: emu-bin-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: /usr/local/lib/android/sdk/emulator
-          key: emu-bin-v1-linux-x86_64
-      - name: Restore system image cache
-        id: sysimg-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: /usr/local/lib/android/sdk/system-images/android-${{ matrix.api }}/${{ matrix.target }}/x86_64
-          key: emu-sysimg-v1-api${{ matrix.api }}-${{ matrix.target }}-x86_64
-      - name: Install missing SDK packages (cold run)
-        if: matrix.cache_save && (steps.emu-bin-cache.outputs.cache-hit != 'true' || steps.sysimg-cache.outputs.cache-hit != 'true')
-        env:
-          MODE: prepare
-          API: ${{ matrix.api }}
-          TARGET: ${{ matrix.target }}
-        run: bash .github/emulator.sh
-      - name: Save emulator binary cache
-        if: matrix.emu_bin_save && steps.emu-bin-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: /usr/local/lib/android/sdk/emulator
-          key: emu-bin-v1-linux-x86_64
-      - name: Save system image cache
-        if: matrix.cache_save && steps.sysimg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: /usr/local/lib/android/sdk/system-images/android-${{ matrix.api }}/${{ matrix.target }}/x86_64
-          key: emu-sysimg-v1-api${{ matrix.api }}-${{ matrix.target }}-x86_64
+      # The emulators are downloaded each time. Their caches take 6 GB per branch from the limit of
+      # 10 GB for the repository, so the one of Gradle is evicted, and restoring them isn't faster.
       - name: Device checks
         env:
           MODE: run
