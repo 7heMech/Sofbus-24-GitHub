@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="probe.app">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
+    <queries>
+        <provider android:authorities="bg.znestorov.sofbus24.main.api" />
+        <package android:name="bg.znestorov.sofbus24.main" />
+    </queries>
+    <application />
+    <instrumentation android:name="probe.app.Probe" android:targetPackage="probe.app" />
+</manifest>
