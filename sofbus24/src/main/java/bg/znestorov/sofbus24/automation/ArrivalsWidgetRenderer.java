@@ -204,7 +204,7 @@ class ArrivalsWidgetRenderer {
             rows = bodyHeight / (columns == 1 ? 38 : 49);
         } else {
             layoutId = R.layout.arrivals_widget_tile;
-            columns = Math.min(5, (width + 20) / 66);
+            columns = Math.min(5, (width - 10) / 66);
             rows = bodyHeight / 95;
         }
         rows = Math.max(1, rows);
@@ -265,7 +265,7 @@ class ArrivalsWidgetRenderer {
         int laterWidth;
         int laterLimit = 2;
         if (isTile) {
-            laterWidth = (width - 10) / columns - 16;
+            laterWidth = (width - 10) / columns - 18;
             size = getTileTextSize(minutes, laterWidth);
         } else if (isTimeTile) {
             size = width < 330 ? 27 : 32;
@@ -282,13 +282,16 @@ class ArrivalsWidgetRenderer {
         // There is a place only for one of them next to the minutes
         boolean isMetro = ApiInput.TYPE_METRO.equals(arrival.getType());
         String later;
-        if (isCell && isMetro) {
+        if (isTile) {
+            int digits = String.valueOf(minutes).length();
+            later = getSideMinutes(vehicles, laterWidth - digits * DIGIT_WIDTH * size - 3);
+        } else if (isCell && isMetro) {
             later = arrival.getDirection();
         } else if (isLine && (isArrivalTime || isBothTimes)) {
             later = "";
         } else if (isArrivalTime) {
             later = getLater(vehicles, true, laterLimit, laterWidth);
-        } else if (isBothTimes && !isTile) {
+        } else if (isBothTimes) {
             later = getLater(vehicles, true, 1, laterWidth - 20);
         } else {
             later = getLater(vehicles, false, laterLimit, laterWidth);
@@ -310,7 +313,11 @@ class ArrivalsWidgetRenderer {
         }
 
         views.setTextViewText(R.id.arrivals_widget_minutes, isArrivalTime
-                ? createTimeText(arrival.getTime()) : createMinutesText(minutes, size));
+                ? createTimeText(arrival.getTime()) : String.valueOf(minutes));
+        if (!isArrivalTime) {
+            views.setContentDescription(R.id.arrivals_widget_minutes,
+                    minutes + source.getText(R.string.app_remaining_minutes));
+        }
         views.setTextViewTextSize(R.id.arrivals_widget_minutes, TypedValue.COMPLEX_UNIT_DIP, size);
         views.setTextViewText(R.id.arrivals_widget_time, arrival.getTime().substring(2));
         views.setViewVisibility(R.id.arrivals_widget_time,
@@ -318,7 +325,7 @@ class ArrivalsWidgetRenderer {
         views.setTextViewText(R.id.arrivals_widget_later, later);
         if (isTile) {
             views.setTextViewText(R.id.arrivals_widget_next_time,
-                    getLater(vehicles, true, 1, laterWidth - 20));
+                    getLater(vehicles, true, 2, laterWidth - 20));
             views.setViewVisibility(R.id.arrivals_widget_next_time,
                     isBothTimes ? View.VISIBLE : View.GONE);
         }
@@ -336,14 +343,30 @@ class ArrivalsWidgetRenderer {
     }
 
     /**
-     * Get the largest size of the minutes, with which everything fits in a tile
+     * Get the largest size of the minutes, with which everything fits in a tile. It is the same
+     * for one and two digits, so the tiles look the same.
      */
     private float getTileTextSize(int minutes, int contentWidth) {
-        // The other texts and the padding take 52dp and the exact time 14dp more
-        float contentHeight = (height - 35f) / rows - 42 - (isBothTimes ? 14 : 0);
-        float digits = String.valueOf(minutes).length() * DIGIT_WIDTH + (minutes < 10 ? 0.35f : 0);
+        // The line and the padding take 28dp and the exact time 14dp more
+        float contentHeight = (height - 35f) / rows - 28 - (isBothTimes ? 14 : 0);
+        float digits = Math.max(2, String.valueOf(minutes).length()) * DIGIT_WIDTH;
 
-        return Math.min(rows == 1 ? 36 : 32, Math.min(contentHeight / 1.17f, contentWidth / digits));
+        return Math.min(32, Math.min(contentHeight / 1.17f,
+                (contentWidth - 2 * SMALL_TEXT_DIGIT_WIDTH - 4) / digits));
+    }
+
+    /**
+     * Get the minutes of the next two vehicles, one below the other
+     */
+    private String getSideMinutes(List<Arrival> vehicles, float maxWidth) {
+        // Show 99 if there is no space for a third digit
+        int maxMinutes = maxWidth < 3 * SMALL_TEXT_DIGIT_WIDTH ? 99 : Integer.MAX_VALUE;
+        StringBuilder side = new StringBuilder();
+        for (int i = 1; i <= 2 && i < vehicles.size(); i++) {
+            side.append(i == 1 ? "" : "\n").append(Math.min(maxMinutes, getMinutes(vehicles.get(i))));
+        }
+
+        return side.toString();
     }
 
     private int getMinutes(Arrival arrival) {
@@ -377,21 +400,6 @@ class ArrivalsWidgetRenderer {
     private static String getShortTime(Arrival previous, Arrival arrival) {
         boolean isClear = arrival.getEpochMs() - previous.getEpochMs() < TimeUnit.HOURS.toMillis(1);
         return isClear ? arrival.getTime().substring(2) : arrival.getTime();
-    }
-
-    /**
-     * Create a text with a small unit after a single digit - it is clear without it for two digits
-     */
-    private CharSequence createMinutesText(int minutes, float size) {
-        if (minutes > 9) {
-            return String.valueOf(minutes);
-        }
-
-        SpannableString text = new SpannableString(
-                minutes + source.getText(R.string.app_remaining_minutes));
-        text.setSpan(new RelativeSizeSpan(Math.max(11 / size, 0.38f)), 1, text.length(), 0);
-        text.setSpan(new TypefaceSpan("sans-serif"), 1, text.length(), 0);
-        return text;
     }
 
     private static CharSequence createTimeText(String time) {
