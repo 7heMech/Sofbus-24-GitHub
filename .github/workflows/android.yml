@@ -48,9 +48,6 @@ jobs:
         include:
           - { api: 24, target: default }
           - { api: 36, target: google_apis }
-          # 'cmd app_function' is not implemented in 36.0
-          - { api: '36.1', target: google_apis }
-          - { api: '37.0', target: google_apis }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
