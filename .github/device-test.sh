@@ -180,6 +180,7 @@ par_wait() {
 
 ROW='text="[^"]+" resource-id="[^"]*arrivals_widget_direction"'
 LATER_VIEW='text="[0-9]+(, [0-9]+)?" resource-id="[^"]*arrivals_widget_later"'
+TIME_VIEW='text="(:[0-9]{2}|[0-9]{2}:[0-9]{2})" resource-id="[^"]*arrivals_widget_time"'
 MINUTES_VIEW='text="[0-9]+(m|м)" resource-id="[^"]*arrivals_widget_minutes"'
 
 configure() {
@@ -435,6 +436,7 @@ run_widget_core() {
     check "widget shows the arrivals" "$ROW" "$UI"
     check "widget shows the minutes" "$MINUTES_VIEW" "$UI"
     check "widget shows the later vehicles" "$LATER_VIEW" "$UI"
+    check "widget shows the times" "$TIME_VIEW" "$UI"
     resize_to_tiles; shot widget-tiles
     check "low widget has tiles" "$MINUTES_VIEW" "$UI"
     echo "$UI" | grep -oE '<node [^>]*>' | grep -E 'id/background|arrivals_widget_(refresh|line|minutes|time)"' | grep -oE '(resource-id|bounds)="[^"]*"' | paste - - | head -5
