@@ -103,7 +103,8 @@ public class ArrivalsWidget extends AppWidgetProvider {
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.arrivals_widget);
         views.setTextViewText(R.id.arrivals_widget_stop, station.getStatus() == ApiStatus.OK
-                ? station.getRows().get(0).getName() : stop);
+                ? String.format("%s (%s)", station.getRows().get(0).getName(),
+                station.getRows().get(0).getNumber()) : stop);
         views.setTextViewText(R.id.arrivals_widget_refresh,
                 new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date()));
         views.setTextViewText(R.id.arrivals_widget_text, arrivals.getMessage());

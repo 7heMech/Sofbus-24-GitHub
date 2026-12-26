@@ -30,7 +30,7 @@
         android:id="@+id/arrivals_widget_direction"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="8dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="1"
@@ -48,7 +48,7 @@
 
     <TextView
         android:id="@+id/arrivals_widget_minutes"
-        android:layout_width="56dp"
+        android:layout_width="50dp"
         android:layout_height="wrap_content"
         android:gravity="end"
         android:maxLines="1"

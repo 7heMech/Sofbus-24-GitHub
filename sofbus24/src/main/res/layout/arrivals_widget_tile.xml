@@ -8,7 +8,7 @@
 
     <FrameLayout
         android:layout_width="44dp"
-        android:layout_height="22dp">
+        android:layout_height="20dp">
 
         <ImageView
             android:id="@+id/arrivals_widget_badge"
@@ -31,14 +31,17 @@
         android:id="@+id/arrivals_widget_minutes"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/arrivals_widget_text"
         android:textSize="12sp" />
 
+    <!-- It is cut off if the widget is on a single row of the home screen -->
     <TextView
         android:id="@+id/arrivals_widget_time"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
         android:maxLines="1"
         android:textColor="@color/arrivals_widget_secondary_text"
         android:textSize="12sp" />
