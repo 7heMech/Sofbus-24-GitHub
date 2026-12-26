@@ -113,6 +113,8 @@ EMU_PID=$!
 
 wait_boot
 [ "$API" = "24" ] && sleep 2
+# adb may be restarted at the end of the boot
+for _ in 1 2 3 4 5; do "$ADB" wait-for-device shell true && break; sleep 2; done
 "$ADB" shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; wm dismiss-keyguard >/dev/null 2>&1 || true'
 
 wait "$APK_PID"
