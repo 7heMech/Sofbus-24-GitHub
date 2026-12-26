@@ -708,6 +708,17 @@ run_app_functions() {
   fi
 }
 
+# The old emulators are slow to handle a tap
+wait_saved_status() {
+  local result=""
+  for _ in $(seq 1 10); do
+    result=$(status /v1/saved)
+    grep -q "$1" <<<"$result" && break
+    sleep 1
+  done
+  echo "$result"
+}
+
 run_settings_switch() {
   echo "=== The switch in the settings"
   preferences false en
@@ -727,9 +738,9 @@ run_settings_switch() {
   if [ -n "$XY" ]; then
     adb shell input tap $(((X1 + X2) / 2)) $(((Y1 + Y2) / 2)); sleep 1
     adb exec-out screencap -p > device-out/settings-on.png
-    check "turned on from the settings" 'status=ok' "$(status /v1/saved)"
+    check "turned on from the settings" 'status=ok' "$(wait_saved_status status=ok)"
     adb shell input tap $(((X1 + X2) / 2)) $(((Y1 + Y2) / 2)); sleep 1
-    check "turned off from the settings" 'status=access_disabled' "$(status /v1/saved)"
+    check "turned off from the settings" 'status=access_disabled' "$(wait_saved_status status=access_disabled)"
   else
     fail "the switch is in the settings" "$UI"
   fi
