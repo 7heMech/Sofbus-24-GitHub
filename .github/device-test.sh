@@ -524,10 +524,43 @@ run_widget_metro_dark() {
   fi
 }
 
+# Replace the loaded arrivals with a busy stop, so the screenshots don't depend on the hour
+busy_stop() {
+  stop_app
+  widget_settings > "$WORK_DIR/widget.xml"
+  python3 - "$WORK_DIR/widget.xml" "$(adb shell date +%s | tr -d '\r')" <<'PY'
+import json, sys, time
+import xml.etree.ElementTree as xml
+from datetime import datetime
+from zoneinfo import ZoneInfo
+path, now = sys.argv[1], int(sys.argv[2])
+lines = [('84', 'bus', [2, 37, 72]), ('4', 'trolley', [3, 23, 42]), ('280', 'bus', [11, 38, 68]),
+         ('11', 'trolley', [12, 32, 52]), ('10', 'tram', [14, 28, 45]), ('213', 'bus', [16, 33, 73]),
+         ('72', 'bus', [19, 102, 140]), ('306', 'bus', [24, 64]), ('5', 'tram', [26]), ('76', 'bus', [105, 131])]
+arrivals = [{'line': line, 'type': kind, 'direction': 'ПОСОКА', 'minutes': m, 'epochMs': (now + m * 60) * 1000,
+             'time': datetime.fromtimestamp(now + m * 60, ZoneInfo('Europe/Sofia')).strftime('%H:%M')}
+            for line, kind, minutes in lines for m in minutes]
+arrivals.sort(key=lambda arrival: arrival['minutes'])
+tree = xml.parse(path)
+for item in tree.getroot():
+    if item.get('name').startswith('data_'):
+        data = json.loads(item.text)
+        data['arrivals'] = arrivals
+        data['updatedAt'] = now * 1000
+        data.pop('message', None)
+        item.text = json.dumps(data, ensure_ascii=False)
+tree.write(path, encoding='utf-8', xml_declaration=True)
+PY
+  write_file shared_prefs/arrivals_widget.xml "$WORK_DIR/widget.xml"
+  # A stopped application doesn't receive the changes of the size
+  adb shell am start -W -n $PKG/.Preferences > /dev/null
+}
+
 # Only screenshots: all sizes with all settings for the time
 run_widget_sizes() {
   [ "$NETWORK" = 1 ] || return 0
   local setting stop time language night size
+  ensure_root
   adb shell appwidget grantbind --package probe.app --user 0
   for setting in '1287 timeRemaining bg no' '1287 timeRemaining en yes' '1287 timeArrival bg no' '1287 timeBoth bg yes' \
       '1287 timeBoth en no' '100007 timeRemaining bg no' '100007 timeBoth bg yes' '100007 timeArrival bg no'; do
@@ -539,6 +572,7 @@ run_widget_sizes() {
     type_stop $stop
     wait_screen 'arrivals_widget_minutes' 15 || true
     check "widget $stop $time" "$([ $time = timeArrival ] && echo "$CLOCK_VIEW" || echo "$MINUTES_VIEW")" "$UI"
+    [ "$stop" = 1287 ] && busy_stop
     for size in 110x74 180x74 280x74 350x74 110x150 180x150 280x150 350x150 110x233 180x233 280x233 350x233; do
       resize ${size%x*} ${size#*x}
       shot "size-$stop-$time-$night-$size"
@@ -733,6 +767,9 @@ run_settings_switch() {
     [ -n "$XY" ] && break
     adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 20 / 100)) 250; sleep 0.5
   done
+  # A tap while the list is still scrolling only stops it, so wait and read the position again
+  sleep 2
+  XY=$(screen | grep -oE 'text="Share favorite stops"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ')
   adb exec-out screencap -p > device-out/settings-off.png
   read -r X1 Y1 X2 Y2 <<<"$XY"
   if [ -n "$XY" ]; then
