@@ -5,6 +5,10 @@
         <provider android:authorities="bg.znestorov.sofbus24.main.api" />
         <package android:name="bg.znestorov.sofbus24.main" />
     </queries>
-    <application />
+    <application>
+        <activity android:name="probe.app.WidgetHost" android:exported="true"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+    </application>
     <instrumentation android:name="probe.app.Probe" android:targetPackage="probe.app" />
 </manifest>

@@ -60,7 +60,7 @@ TOOLS=$(ls -d "$SDK_DIR"/build-tools/* | sort -V | tail -1)
 # 37 is not used, because its layout of the platforms is different
 JAR=$(ls -d "$SDK_DIR"/platforms/android-36*/android.jar | sort -V | tail -1)
 mkdir -p probe-out/classes
-javac -nowarn -source 8 -target 8 -cp "$JAR" -d probe-out/classes .github/probe/Probe.java 2>&1 | grep -v warning
+javac -nowarn -source 8 -target 8 -cp "$JAR" -d probe-out/classes .github/probe/*.java 2>&1 | grep -v warning
 "$TOOLS/d8" --min-api 24 --lib "$JAR" --output probe-out $(find probe-out/classes -name '*.class')
 "$TOOLS/aapt2" link -o probe-out/probe.apk -I "$JAR" --manifest .github/probe/AndroidManifest.xml
 (cd probe-out && zip -q probe.apk classes.dex)
@@ -189,6 +189,93 @@ done
 adb shell "am start -W -n $PKG/bg.znestorov.sofbus24.automation.StopLinkActivity" > /dev/null
 adb shell "am start -W -n $PKG/bg.znestorov.sofbus24.automation.StopLinkActivity -d mailto:x" > /dev/null
 sleep 2
+
+echo "=== Widget"
+screen() { # the texts and the ids on the screen
+  adb shell uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml; }
+# tap REGEX - tap the first view that matches
+tap() {
+  local xy
+  for i in 1 2 3 4 5; do
+    xy=$(screen | grep -oE '<node [^>]*>' | grep -E -- "$1" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
+    [ -n "$xy" ] && break; sleep 2
+  done
+  [ -n "$xy" ] || { echo "not found: $1"; return 1; }
+  set -- $xy
+  adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 2
+}
+shot() { adb exec-out screencap -p > "device-out/$1.png"; }
+# configure - choose the stop in the settings of the widget
+configure() {
+  tap automation_plugin_choose_stop && tap 'text="[^"]*\(1287\)"' && shot widget-settings && tap automation_plugin_save; }
+ROW='text="[^"]+ → [^"]+ · [0-9]+ min \([0-9]{2}:[0-9]{2}\)'
+widget_settings() { adb shell "run-as $PKG cat shared_prefs/arrivals_widget.xml" 2>&1; }
+preferences true en
+adb shell appwidget grantbind --package probe.app --user 0
+adb shell am start -W -n probe.app/.WidgetHost > /dev/null; sleep 3
+check "widget settings are opened" 'ArrivalsWidgetActivity' "$(top)"
+tap automation_plugin_save
+check "widget needs a stop" 'ArrivalsWidgetActivity' "$(top)"
+configure; sleep 9
+shot widget
+check "widget is configured" 'configured=-1' "$(adb logcat -d -s WidgetHost)"
+check "widget settings are saved" 'stop_[0-9]+">1287<' "$(widget_settings)"
+UI=$(screen)
+check "widget shows the stop" 'text="[^"]+ \(1287\)"' "$UI"
+if [ $NETWORK = 1 ]; then
+  check "widget shows the arrivals" "$ROW" "$UI"
+  # Wait for the cache to expire
+  sleep 32
+  adb shell svc wifi disable; adb shell svc data disable; sleep 8
+  tap arrivals_widget_refresh; sleep 9
+  shot widget-no-network
+  UI=$(screen)
+  check "widget shows the error" 'arrivals_widget_text' "$UI"
+  if grep -qE "$ROW" <<<"$UI"; then fail "widget replaces the old arrivals" "$UI"; else pass "widget replaces the old arrivals"; fi
+  adb shell svc wifi enable; adb shell svc data enable
+  for i in $(seq 1 15); do grep -q network_error <<<"$(status '/v1/arrivals?stop=0012')" || break; sleep 3; done
+  tap arrivals_widget_refresh; sleep 9
+  check "widget is refreshed" "$ROW" "$(screen)"
+fi
+tap arrivals_widget_stop; sleep 6
+check "widget opens the arrivals" 'VirtualBoardsTime' "$(top)"
+shot widget-tapped
+# Without the flags only the existing task is shown
+adb shell am start -W -f 0x10008000 -n probe.app/.WidgetHost --ez delete true > /dev/null; sleep 5
+if grep -q 'stop_' <<<"$(widget_settings)"; then fail "settings of a deleted widget" "$(widget_settings)"; else pass "settings of a deleted widget"; fi
+
+if [ "$SDK" -ge 36 ]; then
+  # The launchers are different, so this is only for the screenshots
+  echo "--- Widget in the real launcher"
+  adb shell input keyevent KEYCODE_HOME; sleep 3
+  read -r W H <<<"$(adb shell wm size | tail -1 | grep -oE '[0-9]+' | tr '\n' ' ')"
+  adb shell input swipe $((W / 2)) $((H * 45 / 100)) $((W / 2)) $((H * 45 / 100)) 1500; sleep 2
+  shot launcher-1-menu
+  tap 'text="Widgets"'; sleep 3
+  shot launcher-2-widgets
+  tap 'text="Browse"'
+  for i in $(seq 1 12); do
+    grep -q 'Софбус 24' <<<"$(screen)" && break
+    adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 45 / 100)) 400; sleep 1
+  done
+  # It may be under the tabs at the bottom
+  adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 45 / 100)) 400; sleep 2
+  tap 'Софбус 24'
+  adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 55 / 100)) 400; sleep 2
+  shot launcher-3-application
+  screen > device-out/launcher-3.xml
+  tap 'widget_preview|WidgetImageView|Sofbus 24: Arrivals|Софбус 24: Пристигания'
+  shot launcher-4-widget
+  screen > device-out/launcher-4.xml
+  tap 'text="Add"'; sleep 2
+  configure; sleep 9
+  # Hide the frame for resizing
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  shot home-screen
+  if grep -q arrivals_widget_text <<<"$(screen)"; then pass "widget on the home screen"
+  else echo "SKIP: the widget can't be added to this launcher automatically"; screen > device-out/launcher-5.xml; fi
+fi
+preferences false en
 
 echo "=== The UI and the API at the same time"
 stop_app
