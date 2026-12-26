@@ -368,11 +368,16 @@ class ArrivalsWidgetRenderer {
      * Get the minutes of the next two vehicles, one below the other
      */
     private String getSideMinutes(List<Arrival> vehicles, float maxWidth) {
-        // Show 99 if there is no space for a third digit
-        int maxMinutes = maxWidth < 3 * SMALL_TEXT_DIGIT_WIDTH ? 99 : Integer.MAX_VALUE;
+        boolean isNarrowSide = maxWidth < 3 * SMALL_TEXT_DIGIT_WIDTH;
+        int previous = getMinutes(vehicles.get(0));
         StringBuilder side = new StringBuilder();
         for (int i = 1; i <= 2 && i < vehicles.size(); i++) {
-            side.append(i == 1 ? "" : "\n").append(Math.min(maxMinutes, getMinutes(vehicles.get(i))));
+            // Show 99 only once if there is no space for a third digit
+            if (isNarrowSide && previous >= 99) {
+                break;
+            }
+            previous = getMinutes(vehicles.get(i));
+            side.append(i == 1 ? "" : "\n").append(isNarrowSide ? Math.min(99, previous) : previous);
         }
 
         return side.toString();
