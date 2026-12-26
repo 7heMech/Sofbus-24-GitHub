@@ -81,6 +81,12 @@ public class VirtualBoardsTime extends FragmentActivity {
         startVirtualBoardsTimeFragment("");
         isVirtualBoardsStationFavourite();
 
+        // The activity is started from a link, so the information is still not retrieved
+        if (getIntent().getBooleanExtra(Constants.BUNDLE_VIRTUAL_BOARDS_TIME_RETRIEVE, false)
+                && vbTimeStation.getVehiclesList().isEmpty()) {
+            initRefreshFragmentInformation();
+        }
+
         // Resolve the issue of the action bar overlapping on Android 16+
         EdgeToEdgeUtils.fixActionBar(context);
     }

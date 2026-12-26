@@ -39,6 +39,7 @@ public class Constants {
     // VirtualBoardsFragment --> VirtualBoardsTime
     public static final String BUNDLE_VIRTUAL_BOARDS_TIME_STATION = "VIRTUAL BOARDS TIME STATION";
     public static final String BUNDLE_VIRTUAL_BOARDS_TIME_VEHICLE = "VIRTUAL BOARDS TIME VEHICLE";
+    public static final String BUNDLE_VIRTUAL_BOARDS_TIME_RETRIEVE = "VIRTUAL BOARDS TIME RETRIEVE";
     public static final String BUNDLE_VIRTUAL_BOARDS_TIME_EMPTY_LIST = "VIRTUAL BOARDS TIME EMPTY LIST";
     // ScheduleFragment --> PublicTransport --> PublicTransportFragment --> ...
     public static final String BUNDLE_PUBLIC_TRANSPORT_SCHEDULE = "PUBLIC TRANSPORT SCHEDULE";

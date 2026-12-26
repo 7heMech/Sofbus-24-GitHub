@@ -7,9 +7,11 @@ import android.preference.PreferenceManager;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 
 import bg.znestorov.sofbus24.utils.Constants;
+import bg.znestorov.sofbus24.utils.Utils;
 
 /**
  * Station object used to transfer data for the VirtualBoards part
@@ -25,6 +27,11 @@ public class VirtualBoardsStationEntity extends StationEntity implements
     private String skgtTime;
     private String systemTime;
     private ArrayList<VehicleEntity> vehiclesList;
+
+    /**
+     * The number of the line that is shown on top of the others (or null)
+     */
+    private String firstLine;
 
     public VirtualBoardsStationEntity() {
         super();
@@ -163,11 +170,29 @@ public class VirtualBoardsStationEntity extends StationEntity implements
         }
     }
 
+    public void setFirstLine(String firstLine) {
+        this.firstLine = firstLine;
+    }
+
     /**
      * Sort the vehicles using the predefined order.
      */
     public void sortVehicles() {
         Collections.sort(vehiclesList);
+
+        if (firstLine != null) {
+            final String firstLineNumber = Utils.normalizeLineNumber(firstLine);
+            Collections.sort(vehiclesList, new Comparator<VehicleEntity>() {
+                @Override
+                public int compare(VehicleEntity vehicle1, VehicleEntity vehicle2) {
+                    return Boolean.compare(isFirstLine(vehicle2), isFirstLine(vehicle1));
+                }
+
+                private boolean isFirstLine(VehicleEntity vehicle) {
+                    return firstLineNumber.equals(Utils.normalizeLineNumber(vehicle.getNumber()));
+                }
+            });
+        }
     }
 
     @Override

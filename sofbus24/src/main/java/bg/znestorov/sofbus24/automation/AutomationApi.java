@@ -155,6 +155,25 @@ public class AutomationApi {
     }
 
     /**
+     * Get a stop, so it can be opened in the application
+     *
+     * @param stop the number of the stop
+     * @param line the number of the line or null for all lines (it is only validated)
+     */
+    ApiResult<StationEntity> getStation(final String stop, final String line) {
+        return execute(new Query<StationEntity>() {
+            @Override
+            public ApiResult<StationEntity> execute() throws ApiException {
+                String stopNumber = ApiInput.getStop(stop);
+                ApiInput.getLine(line);
+
+                return new ApiResult<>(ApiStatus.OK, "",
+                        Collections.singletonList(requireStop(stopNumber)));
+            }
+        });
+    }
+
+    /**
      * Create a result for a query that can't be passed to the other methods
      */
     <T> ApiResult<T> getBadRequest(final int messageId, final Object... messageArgs) {
