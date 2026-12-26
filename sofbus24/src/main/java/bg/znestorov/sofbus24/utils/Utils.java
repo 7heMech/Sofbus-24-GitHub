@@ -1,5 +1,6 @@
 package bg.znestorov.sofbus24.utils;
 
+import static bg.znestorov.sofbus24.utils.Constants.VB_CONNECTION_TIMEOUT_API;
 import static bg.znestorov.sofbus24.utils.Constants.VB_URL_VIRTUAL_TABLE_API;
 
 import android.annotation.SuppressLint;
@@ -310,11 +311,12 @@ public class Utils {
      * "outputLength" digits
      */
     public static String formatNumberOfDigits(String input, int outputLength) {
-        String formatType = String.format(Locale.getDefault(), "%%0%dd",
+        // The device locale may use non-latin digits (e.g. Arabic)
+        String formatType = String.format(Locale.ENGLISH, "%%0%dd",
                 outputLength);
 
         try {
-            input = String.format(formatType, Integer.parseInt(input));
+            input = String.format(Locale.ENGLISH, formatType, Integer.parseInt(input));
         } catch (Exception ignored) {
         }
 
@@ -1748,6 +1750,8 @@ public class Utils {
         String sofiaTrafficSessionCookie = SkgtCookiesCacheUtils.getSofiaTrafficSession();
 
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setConnectTimeout(VB_CONNECTION_TIMEOUT_API);
+        connection.setReadTimeout(VB_CONNECTION_TIMEOUT_API);
         connection.setRequestMethod("POST");
         connection.setRequestProperty("content-type", "application/json");
 

@@ -1,6 +1,6 @@
 package bg.znestorov.sofbus24.databases;
 
-import android.app.Activity;
+import android.content.Context;
 import android.database.Cursor;
 import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
@@ -26,7 +26,7 @@ import bg.znestorov.sofbus24.utils.Utils;
  */
 public class VehiclesDataSource {
 
-    private final Activity context;
+    private final Context context;
     private final String language;
     private final Sofbus24SQLite dbHelper;
     // Columns of the VEHICLES Table
@@ -42,7 +42,7 @@ public class VehiclesDataSource {
     // Database fields
     private SQLiteDatabase database;
 
-    public VehiclesDataSource(Activity context) {
+    public VehiclesDataSource(Context context) {
         this.context = context;
         dbHelper = new Sofbus24SQLite(context);
         language = LanguageChange.getUserLocale(context);

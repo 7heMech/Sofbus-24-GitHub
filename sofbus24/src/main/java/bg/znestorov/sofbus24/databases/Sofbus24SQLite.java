@@ -1,7 +1,6 @@
 package bg.znestorov.sofbus24.databases;
 
-import android.annotation.SuppressLint;
-import android.app.Activity;
+import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
@@ -64,7 +63,7 @@ public class Sofbus24SQLite extends SQLiteOpenHelper {
     // The Android's default system path of the database
     public static final String DB_NAME = "sofbus24.db";
     private static final int DATABASE_VERSION = 1;
-    private final Activity context;
+    private final Context context;
     private SQLiteDatabase dbSofbus24;
 
     /**
@@ -73,7 +72,7 @@ public class Sofbus24SQLite extends SQLiteOpenHelper {
      *
      * @param context the current context
      */
-    public Sofbus24SQLite(Activity context) {
+    public Sofbus24SQLite(Context context) {
         super(context, DB_NAME, null, DATABASE_VERSION);
         this.context = context;
     }
@@ -202,11 +201,12 @@ public class Sofbus24SQLite extends SQLiteOpenHelper {
     /**
      * Copies the stations database from the local assets-folder to the just
      * created empty database in the system folder, from where it can be
-     * accessed and handled. This is done by transferring ByteStream.
+     * accessed and handled. This is done by transferring ByteStream to a
+     * temporary file, which is renamed at the end. This way nobody can find a
+     * partially copied database (even if the process is killed meanwhile).
      *
      * @throws IOException
      */
-    @SuppressLint("WrongConstant")
     private void copyDataBase(InputStream is) throws IOException {
 
         // Open the local DB as the input stream
@@ -217,17 +217,13 @@ public class Sofbus24SQLite extends SQLiteOpenHelper {
             myInput = context.getAssets().open(DB_NAME);
         }
 
-        // Create the folder and an empty database if it is not already created. Add
-        // 'NO_LOCALIZED_COLLATORS' as the database may be created using a different locale
-        context.openOrCreateDatabase(DB_NAME,
-                (SQLiteDatabase.NO_LOCALIZED_COLLATORS | SQLiteDatabase.CREATE_IF_NECESSARY),
-                null);
+        // Create the folder if it is not already created
+        File dbFile = context.getDatabasePath(DB_NAME);
+        dbFile.getParentFile().mkdirs();
 
-        // Path to the just created empty DB
-        String outFileName = context.getDatabasePath(DB_NAME).getAbsolutePath();
-
-        // Open the empty DB as the output stream
-        OutputStream myOutput = new FileOutputStream(outFileName);
+        // Open the temporary file as the output stream
+        File tempFile = new File(dbFile.getPath() + ".tmp");
+        OutputStream myOutput = new FileOutputStream(tempFile);
 
         // Transfer the bytes from the InputFile to the OutputFile
         byte[] buffer = new byte[1024];
@@ -241,6 +237,10 @@ public class Sofbus24SQLite extends SQLiteOpenHelper {
         myOutput.flush();
         myOutput.close();
         myInput.close();
+
+        if (!tempFile.renameTo(dbFile)) {
+            throw new IOException("Can't create " + dbFile);
+        }
     }
 
 }

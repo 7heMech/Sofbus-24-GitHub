@@ -108,10 +108,10 @@ public class Configuration {
     /**
      * Edit the configuration file (only for DBs)
      *
-     * @param context           the current Activity context
+     * @param context           the current context
      * @param sofbus24DbVersion the new database version
      */
-    public static void editDbConfigurationVersionField(Activity context,
+    public static void editDbConfigurationVersionField(Context context,
                                                        int sofbus24DbVersion) {
 
         SharedPreferences sharedPreferences = context.getSharedPreferences(

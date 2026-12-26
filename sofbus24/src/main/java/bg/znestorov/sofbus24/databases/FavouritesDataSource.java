@@ -1,8 +1,8 @@
 package bg.znestorov.sofbus24.databases;
 
 import android.annotation.SuppressLint;
-import android.app.Activity;
 import android.content.ContentValues;
+import android.content.Context;
 import android.database.Cursor;
 import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
@@ -30,7 +30,7 @@ import bg.znestorov.sofbus24.utils.Utils;
  */
 public class FavouritesDataSource {
 
-    private final Activity context;
+    private final Context context;
     private final String language;
     // Columns of the FAVOURITES Table
     private final String[] allColumns = {
@@ -47,13 +47,13 @@ public class FavouritesDataSource {
     private SQLiteDatabase database;
     private FavouritesSQLite dbHelper;
 
-    public FavouritesDataSource(Activity context) {
+    public FavouritesDataSource(Context context) {
         this.context = context;
         this.dbHelper = new FavouritesSQLite(context);
         this.language = LanguageChange.getUserLocale(context);
     }
 
-    public FavouritesDataSource(Activity context, SQLiteDatabase database) {
+    public FavouritesDataSource(Context context, SQLiteDatabase database) {
         this.context = context;
         this.database = database;
         this.language = LanguageChange.getUserLocale(context);

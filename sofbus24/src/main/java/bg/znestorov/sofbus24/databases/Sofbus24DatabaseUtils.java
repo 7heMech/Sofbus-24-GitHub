@@ -1,6 +1,7 @@
 package bg.znestorov.sofbus24.databases;
 
 import android.app.Activity;
+import android.content.Context;
 import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 
@@ -51,16 +52,33 @@ public class Sofbus24DatabaseUtils {
      * @param context the current activity context
      */
     public static void createOrUpgradeSofbus24Database(Activity context) {
-        deleteOldDatabases(context);
+        // Nobody should open the database, while it is being replaced
+        synchronized (DB_LOCK) {
+            deleteOldDatabases(context);
 
-        InputStream dbInputStream = getDatabaseInputStream(context);
-        Sofbus24SQLite myDbHelper = new Sofbus24SQLite(context);
-        myDbHelper.createOrUpgradeDataBase(dbInputStream, DB_STATIONS_VERSION);
+            InputStream dbInputStream = getDatabaseInputStream(context);
+            Sofbus24SQLite myDbHelper = new Sofbus24SQLite(context);
+            myDbHelper.createOrUpgradeDataBase(dbInputStream, DB_STATIONS_VERSION);
 
-        // Delete the new db file after the DB is updated (if the update is done
-        // via the application)
-        if (dbInputStream != null) {
-            context.deleteFile(Sofbus24SQLite.DB_NAME);
+            // Delete the new db file after the DB is updated (if the update is done
+            // via the application)
+            if (dbInputStream != null) {
+                context.deleteFile(Sofbus24SQLite.DB_NAME);
+            }
+        }
+    }
+
+    /**
+     * Create the database from the assets folder in case it is missing or older than the
+     * application. It is used when the application is accessed without its UI (an external
+     * call can arrive before the application has ever been opened). A database update that
+     * is downloaded by the application is left for the UI.
+     *
+     * @param context the current context
+     */
+    public static void createSofbus24DatabaseIfNeeded(Context context) {
+        synchronized (DB_LOCK) {
+            new Sofbus24SQLite(context).createOrUpgradeDataBase(null, DB_STATIONS_VERSION);
         }
     }
 

@@ -136,6 +136,7 @@ public class Constants {
     /**
      * Virtual Boards API
      */
+    public static final int VB_CONNECTION_TIMEOUT_API = 10 * 1000;
     public static final String VB_URL_VIRTUAL_TABLE_API = "https://www.sofiatraffic.bg/bg/trip/getVirtualTable";
 
     public static final String VB_VEHICLE_NAME_API = "name";

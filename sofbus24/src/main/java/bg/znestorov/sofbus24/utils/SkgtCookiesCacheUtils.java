@@ -1,5 +1,6 @@
 package bg.znestorov.sofbus24.utils;
 
+import static bg.znestorov.sofbus24.utils.Constants.VB_CONNECTION_TIMEOUT_API;
 import static bg.znestorov.sofbus24.utils.Constants.VB_COOKIES_EXPIRATION_API;
 import static bg.znestorov.sofbus24.utils.Constants.VB_COOKIES_SOFIA_TRAFFIC_SESSION_API;
 import static bg.znestorov.sofbus24.utils.Constants.VB_COOKIES_XSRF_TOKEN_API;
@@ -53,6 +54,8 @@ public class SkgtCookiesCacheUtils {
     private static void fetchCookies(Object... params) throws IOException {
         // Create a new URL connection to download the cookies
         HttpURLConnection connection = (HttpURLConnection) new URL(String.format(VB_URL_COOKIES_API, params)).openConnection();
+        connection.setConnectTimeout(VB_CONNECTION_TIMEOUT_API);
+        connection.setReadTimeout(VB_CONNECTION_TIMEOUT_API);
 
         // Retrieve the list of cookies
         List<String> cookies = connection.getHeaderFields().get("Set-Cookie");
