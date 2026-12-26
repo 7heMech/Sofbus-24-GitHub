@@ -203,10 +203,14 @@ public class ArrivalsWidget extends AppWidgetProvider {
             later.append(i == 1 ? "" : ", ").append(vehicles.get(i).getMinutes());
         }
 
+        // There is no space for 3 digits in the lowest widget, but the time is shown too
+        int firstMinutes = layoutId == R.layout.arrivals_widget_small_tile
+                ? Math.min(99, arrival.getMinutes()) : arrival.getMinutes();
+
         // The language of the application may differ from the system one
-        SpannableString minutes = new SpannableString(arrival.getMinutes()
+        SpannableString minutes = new SpannableString(firstMinutes
                 + new AppAutomationSource(context).getText(R.string.app_remaining_minutes));
-        int digits = String.valueOf(arrival.getMinutes()).length();
+        int digits = String.valueOf(firstMinutes).length();
         minutes.setSpan(new RelativeSizeSpan(1.7f), 0, digits, 0);
         minutes.setSpan(new StyleSpan(Typeface.BOLD), 0, digits, 0);
 
@@ -217,8 +221,12 @@ public class ArrivalsWidget extends AppWidgetProvider {
                 Color.luminance(color) > 0.4 ? Color.BLACK : Color.WHITE);
         views.setTextViewText(R.id.arrivals_widget_line, arrival.getLine());
         // The hour is clear if the vehicle comes in less than an hour, so ":52" is enough
-        views.setTextViewText(R.id.arrivals_widget_time, arrival.getMinutes() < 60
+        SpannableString time = new SpannableString(arrival.getMinutes() < 60
                 ? arrival.getTime().substring(2) : arrival.getTime());
+        if (arrival.getMinutes() >= 60) {
+            time.setSpan(new RelativeSizeSpan(0.8f), 0, time.length(), 0);
+        }
+        views.setTextViewText(R.id.arrivals_widget_time, time);
         views.setTextViewText(R.id.arrivals_widget_minutes, minutes);
         views.setTextViewText(R.id.arrivals_widget_later, later.toString());
         if (layoutId == R.layout.arrivals_widget_row) {
