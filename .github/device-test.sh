@@ -198,8 +198,9 @@ type_stop() {
     ui=$(screen)
     grep -q "text=\"$1\"" <<<"$ui" && break
   done
-  grep -q 'mInputShown=true' <<<"$(adb shell dumpsys input_method)" && { adb shell input keyevent KEYCODE_BACK; sleep 0.5; }
-  UI_HINT="$ui" tap automation_plugin_save 5 0.3
+  grep -q 'mInputShown=true' <<<"$(adb shell dumpsys input_method)" && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
+  # The button moves when the keyboard is hidden, so its position should be read again
+  tap automation_plugin_save 5 0.3
 }
 widget_settings() { adb shell "run-as $PKG cat shared_prefs/arrivals_widget.xml" 2>&1; }
 delete_widgets() {
