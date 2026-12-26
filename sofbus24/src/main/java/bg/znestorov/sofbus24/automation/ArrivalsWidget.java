@@ -41,6 +41,11 @@ public class ArrivalsWidget extends AppWidgetProvider {
     private static final int ROWS_MIN_HEIGHT_DP = 170;
 
     /**
+     * There is no space for a padding if the widget is lower
+     */
+    private static final int PADDING_MIN_HEIGHT_DP = 100;
+
+    /**
      * Get the chosen stops and lines. The id of the widget is added to the keys.
      */
     static SharedPreferences getSettings(Context context) {
@@ -149,6 +154,11 @@ public class ArrivalsWidget extends AppWidgetProvider {
         boolean isTall = height == 0 || height >= ROWS_MIN_HEIGHT_DP;
         views.setViewVisibility(R.id.arrivals_widget_rows, isTall ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.arrivals_widget_tiles, isTall ? View.GONE : View.VISIBLE);
+
+        float density = context.getResources().getDisplayMetrics().density;
+        int side = Math.round(12 * density);
+        int top = isTall || height >= PADDING_MIN_HEIGHT_DP ? Math.round(8 * density) : 0;
+        views.setViewPadding(android.R.id.background, side, top, side, 0);
     }
 
     /**
