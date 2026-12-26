@@ -219,6 +219,9 @@
     <string name="pref_category_map_radius_summary">The size of the current location or a selected point radius in which the stations have to be displayed</string>
     <string name="pref_category_map_position_title">Focus current position</string>
     <string name="pref_category_map_position_summary">Focus the map when the current location change</string>
+    <string name="pref_category_automation">AUTOMATION</string>
+    <string name="pref_category_automation_saved_stops_title">Share favorite stops</string>
+    <string name="pref_category_automation_saved_stops_summary">Allow every installed application (Gemini, Tasker and others) to see your favorite stops and what is arriving there. They may reveal where you live and work.</string>
     <string name="pref_category_more">OTHER</string>
     <string name="pref_category_more_automatic_update_title">Automatic station update</string>
     <string name="pref_category_more_automatic_update_summary">Automatic update when new stations or SKGT cars are available (a few times each month)</string>
@@ -485,5 +488,26 @@
 
     <!-- Application or Database Update -->
     <string name="update_db_app_choice">Check for update</string>
+
+    <!-- Automation -->
+    <string name="automation_arrival_now">%1$s to %2$s is arriving now at stop %3$s.</string>
+    <plurals name="automation_arrival">
+        <item quantity="one">%1$s to %2$s arrives at stop %3$s in %4$d minute.</item>
+        <item quantity="other">%1$s to %2$s arrives at stop %3$s in %4$d minutes.</item>
+    </plurals>
+    <string name="automation_no_arrivals">No vehicles are expected at the moment.</string>
+    <string name="automation_no_arrivals_line">Line %1$s is not expected at the moment.</string>
+    <string name="automation_failed_stops">There is no information about the following stops: %1$s.</string>
+    <string name="automation_stop_not_found">There is no stop with number %1$s. Check the number on the stop sign or search for the stop by name.</string>
+    <string name="automation_stops_not_found">No stops are found. Try with another name or number.</string>
+    <string name="automation_no_saved_stops">You have no favorite stops. Open Sofbus 24 and add a stop to Favorites.</string>
+    <string name="automation_access_disabled">The access to your favorite stops is turned off. Open Sofbus 24, go to Settings and turn on \"%1$s\".</string>
+    <string name="automation_bad_stop">\"%1$s\" is not a stop number. Use the number on the stop sign, for example 0012.</string>
+    <string name="automation_bad_line">\"%1$s\" is not a line number. Use a number like 76, N1 or M2.</string>
+    <string name="automation_bad_type">\"%1$s\" is not a type of transport. Use bus, tram, trolley or metro.</string>
+    <string name="automation_bad_limit">\"%1$s\" is not a valid number of results. Use a whole number greater than 0.</string>
+    <string name="automation_bad_query">Enter a stop name or number to search for.</string>
+    <string name="automation_bad_param">Unknown parameter \"%1$s\". Use: %2$s.</string>
+    <string name="automation_bad_path">Unknown address \"%1$s\". Use /v1/arrivals, /v1/saved or /v1/stops.</string>
 
 </resources>

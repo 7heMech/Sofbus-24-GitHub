@@ -222,6 +222,9 @@
     <string name="pref_category_map_radius_summary">Големина на радиуса около текущото местоположение или избрана точка, в който се визуализират спирки</string>
     <string name="pref_category_map_position_title">Позициониране</string>
     <string name="pref_category_map_position_summary">Позициониране на картата при промяна на текущото местоположение</string>
+    <string name="pref_category_automation">АВТОМАТИЗАЦИЯ</string>
+    <string name="pref_category_automation_saved_stops_title">Споделяне на любимите</string>
+    <string name="pref_category_automation_saved_stops_summary">Позволява на всяко инсталирано приложение (Gemini, Tasker и други) да вижда любимите ви спирки и какво пристига на тях. Те могат да покажат къде живеете и работите.</string>
     <string name="pref_category_more">ДОПЪЛНИТЕЛНИ НАСТРОЙКИ</string>
     <string name="pref_category_more_automatic_update_title">Автоматично обновление на спирките</string>
     <string name="pref_category_more_automatic_update_summary">Автоматична обновление при наличие на нови спирки и коли на СКГТ (няколко пъти месечно)</string>
@@ -499,5 +502,26 @@
 
     <!-- Application or Database Update -->
     <string name="update_db_app_choice">Актуализация</string>
+
+    <!-- Automation -->
+    <string name="automation_arrival_now">%1$s към %2$s пристига сега на спирка %3$s.</string>
+    <plurals name="automation_arrival">
+        <item quantity="one">%1$s към %2$s пристига на спирка %3$s след %4$d минута.</item>
+        <item quantity="other">%1$s към %2$s пристига на спирка %3$s след %4$d минути.</item>
+    </plurals>
+    <string name="automation_no_arrivals">В момента не се очакват превозни средства.</string>
+    <string name="automation_no_arrivals_line">В момента не се очаква линия %1$s.</string>
+    <string name="automation_failed_stops">Няма информация за следните спирки: %1$s.</string>
+    <string name="automation_stop_not_found">Няма спирка с номер %1$s. Проверете номера върху табелата на спирката или я потърсете по име.</string>
+    <string name="automation_stops_not_found">Няма намерени спирки. Опитайте с друго име или номер.</string>
+    <string name="automation_no_saved_stops">Нямате любими спирки. Отворете Софбус 24 и добавете спирка в Любими.</string>
+    <string name="automation_access_disabled">Достъпът до любимите ви спирки е изключен. Отворете Софбус 24, изберете Настройки и включете „%1$s“.</string>
+    <string name="automation_bad_stop">„%1$s“ не е номер на спирка. Използвайте номера от табелата на спирката, например 0012.</string>
+    <string name="automation_bad_line">„%1$s“ не е номер на линия. Използвайте номер като 76, N1 или M2.</string>
+    <string name="automation_bad_type">„%1$s“ не е вид транспорт. Използвайте bus, tram, trolley или metro.</string>
+    <string name="automation_bad_limit">„%1$s“ не е валиден брой резултати. Използвайте цяло число, по-голямо от 0.</string>
+    <string name="automation_bad_query">Въведете име или номер на спирка за търсене.</string>
+    <string name="automation_bad_param">Непознат параметър „%1$s“. Използвайте: %2$s.</string>
+    <string name="automation_bad_path">Непознат адрес „%1$s“. Използвайте /v1/arrivals, /v1/saved или /v1/stops.</string>
 
 </resources>

@@ -227,6 +227,13 @@
         </receiver>
 
         <service android:name="bg.znestorov.sofbus24.main.GcmMessageHandler" />
+
+        <!-- Automation (see docs/automation-api.md) -->
+        <provider
+            android:name="bg.znestorov.sofbus24.automation.AutomationProvider"
+            android:authorities="${applicationId}.api"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
     </application>
 
     <!-- Allow Sofbus 24 to access HMS Core and query other apps on the user device -->

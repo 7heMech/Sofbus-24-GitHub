@@ -340,6 +340,31 @@ public class Utils {
     }
 
     /**
+     * Format the number of a line, so it can be compared with others. SKGT writes some of
+     * them in Cyrillic (9А) and some in Latin (X9), but the letters look the same.
+     *
+     * @param lineNumber the number of the line
+     * @return the number of the line in upper case with Latin letters, without spaces and
+     * leading zeroes
+     */
+    public static String normalizeLineNumber(String lineNumber) {
+        String cyrillicLetters = "АВЕКМНОРСТХ";
+        String latinLetters = "ABEKMHOPCTX";
+
+        StringBuilder number = new StringBuilder();
+        for (char symbol : lineNumber.toUpperCase(Locale.ENGLISH).toCharArray()) {
+            int index = cyrillicLetters.indexOf(symbol);
+            if (index >= 0) {
+                number.append(latinLetters.charAt(index));
+            } else if (!Character.isWhitespace(symbol)) {
+                number.append(symbol);
+            }
+        }
+
+        return removeLeadingZeroes(number.toString());
+    }
+
+    /**
      * Get the current date time in format DD.MM.YYY, HH:MM
      *
      * @return the current time in format DD.MM.YYY, HH:MM
