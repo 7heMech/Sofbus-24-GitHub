@@ -41,9 +41,9 @@ public class ArrivalsWidget extends AppWidgetProvider {
     private static final int ROWS_MIN_HEIGHT_DP = 170;
 
     /**
-     * There is no space for a padding if the widget is lower
+     * The height of the title and the tiles, in which the time is below the minutes
      */
-    private static final int PADDING_MIN_HEIGHT_DP = 100;
+    private static final int TILES_MIN_HEIGHT_DP = 125;
 
     /**
      * Get the chosen stops and lines. The id of the widget is added to the keys.
@@ -118,11 +118,14 @@ public class ArrivalsWidget extends AppWidgetProvider {
 
         views.removeAllViews(R.id.arrivals_widget_rows);
         views.removeAllViews(R.id.arrivals_widget_tiles);
+        views.removeAllViews(R.id.arrivals_widget_small_tiles);
         for (Arrival arrival : arrivals.getRows()) {
             views.addView(R.id.arrivals_widget_rows,
                     createArrivalView(context, R.layout.arrivals_widget_row, arrival));
             views.addView(R.id.arrivals_widget_tiles,
                     createArrivalView(context, R.layout.arrivals_widget_tile, arrival));
+            views.addView(R.id.arrivals_widget_small_tiles,
+                    createArrivalView(context, R.layout.arrivals_widget_small_tile, arrival));
         }
 
         Uri.Builder link = Uri.parse("sofbus24://stop/" + stop).buildUpon();
@@ -152,13 +155,17 @@ public class ArrivalsWidget extends AppWidgetProvider {
 
         // Some launchers don't set the height
         boolean isTall = height == 0 || height >= ROWS_MIN_HEIGHT_DP;
+        boolean isSmall = !isTall && height < TILES_MIN_HEIGHT_DP;
         views.setViewVisibility(R.id.arrivals_widget_rows, isTall ? View.VISIBLE : View.GONE);
-        views.setViewVisibility(R.id.arrivals_widget_tiles, isTall ? View.GONE : View.VISIBLE);
+        views.setViewVisibility(R.id.arrivals_widget_tiles,
+                isTall || isSmall ? View.GONE : View.VISIBLE);
+        views.setViewVisibility(R.id.arrivals_widget_small_tiles,
+                isSmall ? View.VISIBLE : View.GONE);
 
         float density = context.getResources().getDisplayMetrics().density;
-        int side = Math.round(12 * density);
-        int top = isTall || height >= PADDING_MIN_HEIGHT_DP ? Math.round(8 * density) : 0;
-        views.setViewPadding(android.R.id.background, side, top, side, 0);
+        int horizontal = Math.round(14 * density);
+        int vertical = Math.round((isSmall ? 5 : 10) * density);
+        views.setViewPadding(android.R.id.background, horizontal, vertical, horizontal, vertical);
     }
 
     /**
@@ -169,14 +176,14 @@ public class ArrivalsWidget extends AppWidgetProvider {
         SpannableString minutes = new SpannableString(new AppAutomationSource(context)
                 .getText(R.string.arrivals_widget_minutes, arrival.getMinutes()));
         int digits = String.valueOf(arrival.getMinutes()).length();
-        minutes.setSpan(new RelativeSizeSpan(1.5f), 0, digits, 0);
+        minutes.setSpan(new RelativeSizeSpan(1.7f), 0, digits, 0);
         minutes.setSpan(new StyleSpan(Typeface.BOLD), 0, digits, 0);
 
         int color = context.getColor(getColorId(arrival));
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
         views.setInt(R.id.arrivals_widget_badge, "setColorFilter", color);
         views.setTextColor(R.id.arrivals_widget_line,
-                Color.luminance(color) > 0.5 ? Color.BLACK : Color.WHITE);
+                Color.luminance(color) > 0.4 ? Color.BLACK : Color.WHITE);
         views.setTextViewText(R.id.arrivals_widget_line, arrival.getLine());
         views.setTextViewText(R.id.arrivals_widget_time, arrival.getTime());
         views.setTextViewText(R.id.arrivals_widget_minutes, minutes);
@@ -197,10 +204,10 @@ public class ArrivalsWidget extends AppWidgetProvider {
                 return R.color.arrivals_widget_tram;
             default:
                 String line = arrival.getLine();
-                return line.endsWith("1") ? R.color.metro_line_1
-                        : line.endsWith("2") ? R.color.metro_line_2
-                        : line.endsWith("3") ? R.color.metro_line_3
-                        : R.color.metro_line_4;
+                return line.endsWith("1") ? R.color.arrivals_widget_metro_1
+                        : line.endsWith("2") ? R.color.arrivals_widget_metro_2
+                        : line.endsWith("3") ? R.color.arrivals_widget_metro_3
+                        : R.color.arrivals_widget_metro_4;
         }
     }
 

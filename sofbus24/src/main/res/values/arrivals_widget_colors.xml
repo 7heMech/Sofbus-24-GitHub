@@ -2,10 +2,14 @@
 <resources>
     <color name="arrivals_widget_background">#FFFFFF</color>
     <color name="arrivals_widget_text">#1B1C1E</color>
-    <color name="arrivals_widget_secondary_text">#666B72</color>
+    <color name="arrivals_widget_secondary_text">#50555C</color>
 
-    <!-- The colors of the vehicles in Sofia. The ones of the metro are in color.xml. -->
-    <color name="arrivals_widget_bus">#C62828</color>
-    <color name="arrivals_widget_trolley">#1565C0</color>
-    <color name="arrivals_widget_tram">#B85400</color>
+    <!-- Softer versions of the colors of the vehicles in Sofia -->
+    <color name="arrivals_widget_bus">#B9504C</color>
+    <color name="arrivals_widget_trolley">#4672A8</color>
+    <color name="arrivals_widget_tram">#A8652F</color>
+    <color name="arrivals_widget_metro_1">#C04A5A</color>
+    <color name="arrivals_widget_metro_2">#5565B5</color>
+    <color name="arrivals_widget_metro_3">#4C8046</color>
+    <color name="arrivals_widget_metro_4">#DDB65A</color>
 </resources>
