@@ -45,6 +45,7 @@
             android:inputType="textNoSuggestions" />
 
         <TextView
+            android:id="@+id/automation_plugin_info"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"

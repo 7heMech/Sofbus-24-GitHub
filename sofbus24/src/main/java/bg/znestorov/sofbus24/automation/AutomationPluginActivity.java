@@ -27,8 +27,8 @@ public class AutomationPluginActivity extends Activity {
 
     private static final int REQUESTED_TIMEOUT_MS = 10 * 1000;
 
-    private EditText stopView;
-    private EditText lineView;
+    EditText stopView;
+    EditText lineView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -142,6 +142,10 @@ public class AutomationPluginActivity extends Activity {
             return;
         }
 
+        save(stop, line);
+    }
+
+    void save(String stop, String line) {
         Bundle settings = new Bundle();
         settings.putString(AutomationPlugin.BUNDLE_STOP, stop);
         settings.putString(AutomationPlugin.BUNDLE_LINE, line);
@@ -171,11 +175,18 @@ public class AutomationPluginActivity extends Activity {
     }
 
     /**
-     * Check the value and show an error if needed. The variables can't be checked, because
-     * they are replaced when the plugin is executed.
+     * Check if the value is accepted without a validation. The variables can't be checked,
+     * because they are replaced when the plugin is executed.
+     */
+    boolean isAlwaysValid(String value, boolean isStop) {
+        return value.isEmpty() || value.contains("%");
+    }
+
+    /**
+     * Check the value and show an error if needed
      */
     private boolean isValid(EditText view, String value, boolean isStop) {
-        if (value.isEmpty() || value.contains("%")) {
+        if (isAlwaysValid(value, isStop)) {
             return true;
         }
 

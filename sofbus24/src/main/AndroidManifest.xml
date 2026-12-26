@@ -286,6 +286,29 @@
                 <action android:name="android.app.appfunctions.AppFunctionService" />
             </intent-filter>
         </service>
+
+        <!-- Arrivals widget -->
+        <receiver
+            android:name="bg.znestorov.sofbus24.automation.ArrivalsWidget"
+            android:exported="false"
+            android:label="@string/automation_plugin_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/arrivals_widget_info" />
+        </receiver>
+        <activity
+            android:name="bg.znestorov.sofbus24.automation.ArrivalsWidgetActivity"
+            android:exported="true"
+            android:label="@string/automation_plugin_title"
+            android:windowSoftInputMode="stateHidden|adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
     </application>
 
     <!-- Allow Sofbus 24 to access HMS Core and query other apps on the user device -->
