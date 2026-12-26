@@ -544,7 +544,4 @@
     <string name="automation_plugin_variable_stop">Номера на спирките</string>
     <string name="automation_plugin_variable_stop_name">Имена на спирките</string>
 
-    <!-- Arrivals Widget -->
-    <string name="arrivals_widget_minutes">%1$d мин</string>
-
 </resources>

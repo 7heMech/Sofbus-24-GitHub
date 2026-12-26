@@ -18,8 +18,12 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import bg.znestorov.sofbus24.entity.StationEntity;
 import bg.znestorov.sofbus24.main.R;
@@ -33,7 +37,7 @@ public class ArrivalsWidget extends AppWidgetProvider {
     static final String KEY_STOP = "stop_";
     static final String KEY_LINE = "line_";
 
-    private static final String ARRIVALS_LIMIT = "4";
+    private static final int LINES_LIMIT = 4;
 
     /**
      * The height of the title and 4 rows
@@ -104,7 +108,7 @@ public class ArrivalsWidget extends AppWidgetProvider {
     private static RemoteViews createViews(Context context, int widgetId, String stop, String line) {
         AutomationApi api = new AutomationApi(context);
         ApiResult<StationEntity> station = api.getStation(stop, line);
-        ApiResult<Arrival> arrivals = api.getArrivals(stop, line, null, ARRIVALS_LIMIT);
+        ApiResult<Arrival> arrivals = api.getArrivals(stop, line, null, null);
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.arrivals_widget);
         views.setTextViewText(R.id.arrivals_widget_stop, station.getStatus() == ApiStatus.OK
@@ -119,13 +123,13 @@ public class ArrivalsWidget extends AppWidgetProvider {
         views.removeAllViews(R.id.arrivals_widget_rows);
         views.removeAllViews(R.id.arrivals_widget_tiles);
         views.removeAllViews(R.id.arrivals_widget_small_tiles);
-        for (Arrival arrival : arrivals.getRows()) {
+        for (List<Arrival> vehicles : getLines(arrivals.getRows())) {
             views.addView(R.id.arrivals_widget_rows,
-                    createArrivalView(context, R.layout.arrivals_widget_row, arrival));
+                    createArrivalView(context, R.layout.arrivals_widget_row, vehicles, 2));
             views.addView(R.id.arrivals_widget_tiles,
-                    createArrivalView(context, R.layout.arrivals_widget_tile, arrival));
+                    createArrivalView(context, R.layout.arrivals_widget_tile, vehicles, 2));
             views.addView(R.id.arrivals_widget_small_tiles,
-                    createArrivalView(context, R.layout.arrivals_widget_small_tile, arrival));
+                    createArrivalView(context, R.layout.arrivals_widget_small_tile, vehicles, 1));
         }
 
         Uri.Builder link = Uri.parse("sofbus24://stop/" + stop).buildUpon();
@@ -169,12 +173,39 @@ public class ArrivalsWidget extends AppWidgetProvider {
     }
 
     /**
-     * Fill a row or a tile (it is the same, but without the direction)
+     * Group the vehicles by line and direction, starting from the line that comes first
      */
-    private static RemoteViews createArrivalView(Context context, int layoutId, Arrival arrival) {
+    private static List<List<Arrival>> getLines(List<Arrival> arrivals) {
+        Map<String, List<Arrival>> lines = new LinkedHashMap<>();
+        for (Arrival arrival : arrivals) {
+            String key = arrival.getType() + "|" + arrival.getLine() + "|" + arrival.getDirection();
+            if (!lines.containsKey(key)) {
+                lines.put(key, new ArrayList<Arrival>());
+            }
+            lines.get(key).add(arrival);
+        }
+
+        List<List<Arrival>> result = new ArrayList<>(lines.values());
+        return result.subList(0, Math.min(LINES_LIMIT, result.size()));
+    }
+
+    /**
+     * Fill a row or a tile (it is the same, but without the direction)
+     *
+     * @param vehicles   the vehicles of a line, starting from the soonest one
+     * @param laterLimit the maximum number of vehicles after the first one
+     */
+    private static RemoteViews createArrivalView(Context context, int layoutId,
+                                                 List<Arrival> vehicles, int laterLimit) {
+        Arrival arrival = vehicles.get(0);
+        StringBuilder later = new StringBuilder();
+        for (int i = 1; i <= laterLimit && i < vehicles.size(); i++) {
+            later.append(i == 1 ? "" : ", ").append(vehicles.get(i).getMinutes());
+        }
+
         // The language of the application may differ from the system one
-        SpannableString minutes = new SpannableString(new AppAutomationSource(context)
-                .getText(R.string.arrivals_widget_minutes, arrival.getMinutes()));
+        SpannableString minutes = new SpannableString(arrival.getMinutes()
+                + new AppAutomationSource(context).getText(R.string.app_remaining_minutes));
         int digits = String.valueOf(arrival.getMinutes()).length();
         minutes.setSpan(new RelativeSizeSpan(1.7f), 0, digits, 0);
         minutes.setSpan(new StyleSpan(Typeface.BOLD), 0, digits, 0);
@@ -187,6 +218,7 @@ public class ArrivalsWidget extends AppWidgetProvider {
         views.setTextViewText(R.id.arrivals_widget_line, arrival.getLine());
         views.setTextViewText(R.id.arrivals_widget_time, arrival.getTime());
         views.setTextViewText(R.id.arrivals_widget_minutes, minutes);
+        views.setTextViewText(R.id.arrivals_widget_later, later.toString());
         if (layoutId == R.layout.arrivals_widget_row) {
             views.setTextViewText(R.id.arrivals_widget_direction, arrival.getDirection());
         }
