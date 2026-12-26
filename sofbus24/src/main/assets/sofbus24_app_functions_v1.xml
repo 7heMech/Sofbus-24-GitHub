@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<appfunctions>
+    <appfunction>
+        <function_id>bg.znestorov.sofbus24.automation.appfunctions.Sofbus24AppFunctionService#listSavedStops</function_id>
+        <enabled_by_default>true</enabled_by_default>
+    </appfunction>
+    <appfunction>
+        <function_id>bg.znestorov.sofbus24.automation.appfunctions.Sofbus24AppFunctionService#getArrivals</function_id>
+        <enabled_by_default>true</enabled_by_default>
+    </appfunction>
+    <appfunction>
+        <function_id>bg.znestorov.sofbus24.automation.appfunctions.Sofbus24AppFunctionService#findStops</function_id>
+        <enabled_by_default>true</enabled_by_default>
+    </appfunction>
+</appfunctions>

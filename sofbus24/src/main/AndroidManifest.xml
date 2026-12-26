@@ -269,6 +269,28 @@
                 <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
             </intent-filter>
         </receiver>
+
+        <!-- Android 16+ AppFunctions (Gemini / system AI assistants) -->
+        <service
+            android:name="bg.znestorov.sofbus24.automation.appfunctions.Sofbus24AppFunctionService"
+            android:enabled="@bool/is_at_least_api_36"
+            android:exported="true"
+            android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
+            tools:targetApi="36">
+            <property
+                android:name="android.app.appfunctions.schema"
+                android:value="app_functions_schema.xsd" />
+            <property
+                android:name="android.app.appfunctions.v2"
+                android:value="sofbus24_app_functions.xml" />
+            <property
+                android:name="android.app.appfunctions"
+                android:value="sofbus24_app_functions_v1.xml" />
+
+            <intent-filter>
+                <action android:name="android.app.appfunctions.AppFunctionService" />
+            </intent-filter>
+        </service>
     </application>
 
     <!-- Allow Sofbus 24 to access HMS Core and query other apps on the user device -->
