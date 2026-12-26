@@ -238,6 +238,7 @@ if [ $NETWORK = 1 ]; then
   check "widget shows the minutes" "$MINUTES_VIEW" "$UI"
   resize; shot widget-tiles; UI=$(screen)
   check "low widget has tiles" "$MINUTES_VIEW" "$UI"
+  echo "$UI" | grep -oE '<node [^>]*>' | grep -E 'id/background|arrivals_widget_(refresh|line|minutes|time)"' | grep -oE '(resource-id|bounds)="[^"]*"' | paste - - | head -5
   if grep -qE "$ROW" <<<"$UI"; then fail "low widget has no rows" "$UI"; else pass "low widget has no rows"; fi
   resize
   check "high widget has rows again" "$ROW" "$(screen)"
