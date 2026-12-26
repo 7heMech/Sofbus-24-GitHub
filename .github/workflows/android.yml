@@ -70,7 +70,7 @@ jobs:
           if-no-files-found: ignore
 
   device:
-    # Starts in parallel with build; downloads the apk artifact while the emulator boots.
+    # Starts in parallel with build; downloads the apk artifact while the emulator installs and boots.
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -79,20 +79,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: '24',   target: default,     shard: api }
+          - { api: '24',   target: default,     shard: api    }
           - { api: '24',   target: default,     shard: widget }
-          - { api: '36',   target: google_apis, shard: api }
+          - { api: '36',   target: google_apis, shard: api    }
           - { api: '36',   target: google_apis, shard: widget }
-          - { api: '36',   target: google_apis, shard: launcher }
-          - { api: '36',   target: google_apis, shard: ui }
-          - { api: '36.1', target: google_apis, shard: api }
+          - { api: '36',   target: google_apis, shard: extras }
+          # 'cmd app_function' is not implemented in 36.0
+          - { api: '36.1', target: google_apis, shard: api    }
           - { api: '36.1', target: google_apis, shard: widget }
-          - { api: '36.1', target: google_apis, shard: launcher }
-          - { api: '36.1', target: google_apis, shard: ui }
-          - { api: '37.0', target: google_apis, shard: api }
+          - { api: '36.1', target: google_apis, shard: extras }
+          - { api: '37.0', target: google_apis, shard: api    }
           - { api: '37.0', target: google_apis, shard: widget }
-          - { api: '37.0', target: google_apis, shard: launcher }
-          - { api: '37.0', target: google_apis, shard: ui }
+          - { api: '37.0', target: google_apis, shard: extras }
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
@@ -100,11 +98,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      # The emulators are downloaded each time. Their caches take 6 GB per branch from the limit of
-      # 10 GB for the repository, so the one of Gradle is evicted, and restoring them isn't faster.
+      # The emulators are not cached: that takes 6 GB per branch from the limit of 10 GB for the
+      # repository, so the Gradle cache is evicted, and it saves only 15-30 seconds.
       - name: Device checks
         env:
-          MODE: run
           API: ${{ matrix.api }}
           TARGET: ${{ matrix.target }}
           SHARD: ${{ matrix.shard }}

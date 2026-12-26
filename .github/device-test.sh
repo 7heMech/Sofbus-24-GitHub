@@ -4,7 +4,6 @@
 # Temporary, drop before a PR.
 set -uo pipefail
 mkdir -p device-out
-trap 'adb logcat -d > device-out/logcat.txt' EXIT
 
 # Nothing should be able to hang the whole job
 export PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/platform-tools:$PATH"
@@ -12,6 +11,10 @@ ADB=$(command -v adb)
 adb() { timeout 60 "$ADB" "$@"; }
 
 SHARD=${SHARD:-all}
+WORK_DIR=$(mktemp -d)
+PAR_DIR="$WORK_DIR/par"
+mkdir -p "$PAR_DIR"
+trap 'adb logcat -d > "device-out/logcat-${SHARD}.txt"; rm -rf "$WORK_DIR"' EXIT
 PKG=bg.znestorov.sofbus24.main
 API=content://$PKG.api
 SDK=""
@@ -47,30 +50,30 @@ ensure_root() {
 
 preferences() { # allowed language
   stop_app
-  cat > prefs.xml <<XML
+  cat > "$WORK_DIR/prefs.xml" <<XML
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
     <boolean name="automationSavedStops" value="$1" />
     <string name="appLanguage">$2</string>
 </map>
 XML
-  write_file shared_prefs/${PKG}_preferences.xml prefs.xml
+  write_file shared_prefs/${PKG}_preferences.xml "$WORK_DIR/prefs.xml"
 }
 
 favourites() { # stop numbers
   stop_app
-  rm -f favourites.db
-  python3 - "$@" <<'PY'
+  rm -f "$WORK_DIR/favourites.db"
+  python3 - "$WORK_DIR/favourites.db" "$@" <<'PY'
 import sqlite3, sys
-db = sqlite3.connect('favourites.db')
+db = sqlite3.connect(sys.argv[1])
 db.execute('CREATE TABLE favourites (id INTEGER PRIMARY KEY, name TEXT NOT NULL, latitude TEXT NOT NULL, longitude TEXT NOT NULL, codeo TEXT NOT NULL, date_added TEXT NOT NULL, date_last_access TEXT NOT NULL, usage_count INTEGER NOT NULL, position INTEGER NOT NULL)')
-for i, stop in enumerate(sys.argv[1:]):
+for i, stop in enumerate(sys.argv[2:]):
     db.execute('INSERT INTO favourites VALUES (?,?,?,?,?,?,?,?,?)', (int(stop), 'ЛЮБИМА %s' % stop, '42.7', '23.3', '', '', '', 0, i + 1))
 db.execute('PRAGMA user_version = 3')
 db.commit()
 PY
   adb shell "run-as $PKG rm -f databases/favourites.db-journal databases/favourites.db-wal databases/favourites.db-shm"
-  write_file databases/favourites.db favourites.db
+  write_file databases/favourites.db "$WORK_DIR/favourites.db"
 }
 
 probe() {
@@ -101,7 +104,7 @@ wait_screen() { # REGEX [TIMEOUT_SEC=15]
     UI=$(screen)
     grep -qE -- "$pattern" <<<"$UI" && return 0
     [ "$SECONDS" -ge "$deadline" ] && return 1
-    sleep 0.5
+    sleep 1
   done
 }
 
@@ -111,7 +114,7 @@ wait_screen_gone() { # REGEX [TIMEOUT_SEC=10]
     UI=$(screen)
     grep -qE -- "$pattern" <<<"$UI" || return 0
     [ "$SECONDS" -ge "$deadline" ] && return 1
-    sleep 0.5
+    sleep 1
   done
 }
 
@@ -136,7 +139,7 @@ tap() {
   [ "$post" != "0" ] && sleep "$post"
 }
 
-shot() { adb exec-out screencap -p > "device-out/$1.png"; }
+shot() { adb exec-out screencap -p > "$WORK_DIR/$1.png" && mv -f "$WORK_DIR/$1.png" "device-out/$1.png"; }
 
 wait_net_down() {
   [ "$SDK" -lt 26 ] && ensure_root
@@ -160,12 +163,10 @@ wait_net_up() {
 }
 
 # Bounded parallel execution for independent read-only checks
-PAR_DIR=$(mktemp -d)
-trap 'rm -rf "$PAR_DIR"; adb logcat -d > device-out/logcat.txt' EXIT
 PAR_PIDS=()
 par_run() { # OUTFILE CMD...
   local out="$1"; shift
-  while [ "${#PAR_PIDS[@]}" -ge 4 ]; do
+  while [ "${#PAR_PIDS[@]}" -ge 2 ]; do
     wait "${PAR_PIDS[0]}" || true
     PAR_PIDS=("${PAR_PIDS[@]:1}")
   done
@@ -275,8 +276,8 @@ run_api_core() {
   par_run "$PAR_DIR/p4" query /v1/arrivals
   par_run "$PAR_DIR/p5" status '/v1/arrivals?line=76'
   par_run "$PAR_DIR/p6" query '/v1/arrivals?line=76'
-  par_run "$PAR_DIR/p7" probe cursor "uri=$API/v1/arrivals"
   par_wait
+  PROBE=$(probe cursor "uri=$API/v1/arrivals")
   check "/v1/saved is disabled" 'status=access_disabled' "$(cat "$PAR_DIR/p1")"
   check "/v1/saved has no rows" 'No result found' "$(cat "$PAR_DIR/p2")"
   check "/v1/arrivals is disabled" 'status=access_disabled' "$(cat "$PAR_DIR/p3")"
@@ -284,7 +285,7 @@ run_api_core() {
   check "/v1/arrivals?line=76 is disabled" 'status=access_disabled' "$(cat "$PAR_DIR/p5")"
   check "/v1/arrivals?line=76 has no rows" 'No result found' "$(cat "$PAR_DIR/p6")"
   check "the message names the switch" 'message=.*„Споделяне на любимите“' "$(cat "$PAR_DIR/p1")"
-  check "extras of the cursor in another application" 'status=access_disabled message=Достъпът .* count=0' "$(cat "$PAR_DIR/p7")"
+  check "extras of the cursor in another application" 'status=access_disabled message=Достъпът .* count=0' "$PROBE"
 
   echo "=== Bad input"
   par_run "$PAR_DIR/b1" status '/v1/arrivals?stop=abc'
@@ -323,12 +324,11 @@ run_api_core() {
     # Populate 1287 arrivals once, then check projections in parallel
     ARR1287=$(query '/v1/arrivals?stop=1287')
     head -5 <<<"$ARR1287"
-    par_run "$PAR_DIR/l1" probe cursor "uri=$API/v1/arrivals?stop=1287"
     par_run "$PAR_DIR/l2" query '/v1/arrivals?stop=1287' '--projection minutes'
     par_run "$PAR_DIR/l3" query '/v1/arrivals?stop=1287&limit=1' '--projection line'
     par_run "$PAR_DIR/l4" query '/v1/arrivals?stop=100007'
     par_wait
-    check "types of the columns" 'status=ok .*minutes:1 time:3 epoch_ms:1 text:3' "$(cat "$PAR_DIR/l1")"
+    check "types of the columns" 'status=ok .*minutes:1 time:3 epoch_ms:1 text:3' "$(probe cursor "uri=$API/v1/arrivals?stop=1287")"
     check "arrivals" 'Row: 0 stop=1287, stop_name=ПЛ. ОРЛОВ МОСТ, line=[^,]+, type=(bus|tram|trolley), direction=.+, minutes=[0-9]+, time=[0-9]{2}:[0-9]{2}, epoch_ms=[0-9]{13}, text=.+\.$' "$ARR1287"
     MINUTES=$(grep -oE '[0-9]+$' "$PAR_DIR/l2")
     [ "$MINUTES" = "$(sort -n <<<"$MINUTES")" ] && pass "sorted by minutes" || fail "sorted by minutes" "$MINUTES"
@@ -357,8 +357,11 @@ run_api_core() {
   fi
   wait_net_down
   stop_app
-  check "no network" 'status=network_error' "$(status '/v1/arrivals?stop=0012')"
-  check "no network at saved stops" 'status=network_error' "$(status '/v1/arrivals')"
+  par_run "$PAR_DIR/nn1" status '/v1/arrivals?stop=0012'
+  par_run "$PAR_DIR/nn2" status '/v1/arrivals'
+  par_wait
+  check "no network" 'status=network_error' "$(cat "$PAR_DIR/nn1")"
+  check "no network at saved stops" 'status=network_error' "$(cat "$PAR_DIR/nn2")"
   wait_net_up
   preferences true en
   par_run "$PAR_DIR/e1" status '/v1/arrivals?stop=9999'
@@ -576,8 +579,8 @@ run_ui_and_api() {
     BEFORE=$(adb shell run-as $PKG stat -c %Y databases/sofbus24.db | tr -d '\r')
   fi
   # The start screen is already chosen, so the UI replaces the database immediately
-  echo "<map><int name=\"user_choice\" value=\"0\" /></map>" > home.xml
-  write_file "shared_prefs/home_screen.xml" home.xml
+  echo "<map><int name=\"user_choice\" value=\"0\" /></map>" > "$WORK_DIR/home.xml"
+  write_file "shared_prefs/home_screen.xml" "$WORK_DIR/home.xml"
   adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION
   adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION
   adb shell am start -W -n $PKG/.HomeScreenSelect > /dev/null &
@@ -594,7 +597,7 @@ run_ui_and_api() {
   [ "$BEFORE" != "$AFTER" ] && pass "the UI replaced the database meanwhile" || fail "the UI replaced the database meanwhile" "$BEFORE"
   adb exec-out screencap -p > device-out/launch.png
   check "query after the start" 'count=1' "$(status '/v1/stops?query=1287')"
-  check "favourites are kept" '6824' "$(adb exec-out run-as $PKG cat databases/favourites.db > kept.db; python3 -c "import sqlite3; print(sqlite3.connect('kept.db').execute('select id from favourites').fetchall())")"
+  check "favourites are kept" '6824' "$(adb exec-out run-as $PKG cat databases/favourites.db > "$WORK_DIR/kept.db"; python3 -c "import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute('select id from favourites').fetchall())" "$WORK_DIR/kept.db")"
 }
 
 run_app_functions() {
@@ -712,8 +715,8 @@ case "$SHARD" in
     ;;
   api)
     run_api_core
+    run_widget_metro_dark
     if [ "$SDK" -lt 36 ]; then
-      run_widget_metro_dark
       run_ui_and_api
       run_settings_switch
     fi
@@ -737,7 +740,6 @@ case "$SHARD" in
   extras)
     init_shard_state
     run_real_launcher_widget
-    run_widget_metro_dark
     run_ui_and_api
     run_app_functions
     run_settings_switch

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Manages emulator binary, system image install/cache, AVD creation, and cold boot for CI device jobs.
+# Installs the emulator and system image in one sdkmanager call, creates a clean 4-vCPU AVD,
+# cold-boots it while downloading the build APK artifact in parallel, and runs device-test.sh.
 # Usage:
-#   MODE=prepare API=36 TARGET=google_apis bash .github/emulator.sh
-#   MODE=run     API=36 TARGET=google_apis SHARD=api bash .github/emulator.sh
+#   API=36 TARGET=google_apis SHARD=api bash .github/emulator.sh
 set -euo pipefail
 
-MODE=${MODE:?MODE must be prepare or run}
 API=${API:?API required}
 TARGET=${TARGET:?TARGET required}
+SHARD=${SHARD:-all}
 ARCH=${ARCH:-x86_64}
 AVD_NAME=${AVD_NAME:-test}
 SDK_DIR=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
@@ -69,32 +69,23 @@ wait_for_apk() {
   done
 }
 
-install_sdk() {
-  local sdkmgr pkgs=()
-  sdkmgr=$(command -v sdkmanager || echo "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager")
+log "Starting device job (API=$API TARGET=$TARGET SHARD=$SHARD)"
+sdkmgr=$(command -v sdkmanager || echo "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager")
+avdmgr=$(command -v avdmanager || echo "$SDK_DIR/cmdline-tools/latest/bin/avdmanager")
 
-  [ ! -x "$EMU" ] && pkgs+=(emulator)
-  [ ! -d "$SYSIMG_DIR" ] && pkgs+=("$PKG")
+# Download APK in parallel while sdkmanager installs the emulator and system image
+wait_for_apk &
+APK_PID=$!
 
-  if [ "${#pkgs[@]}" -gt 0 ]; then
-    log "Installing ${pkgs[*]} via sdkmanager..."
-    { yes || true; } | "$sdkmgr" --install "${pkgs[@]}" --channel=0 >/dev/null
-    log "Installed ${pkgs[*]} (emu=$(du -sh "$SDK_DIR/emulator" 2>/dev/null | cut -f1), sysimg=$(du -sh "$SYSIMG_DIR" 2>/dev/null | cut -f1))"
-  else
-    log "Emulator and system image restored from cache"
-  fi
-}
-
-if [ "$MODE" = "prepare" ]; then
-  install_sdk
-  exit 0
+pkgs=()
+[ ! -x "$EMU" ] && pkgs+=(emulator)
+[ ! -d "$SYSIMG_DIR" ] && pkgs+=("$PKG")
+if [ "${#pkgs[@]}" -gt 0 ]; then
+  log "Installing ${pkgs[*]} via sdkmanager..."
+  { yes || true; } | "$sdkmgr" --install "${pkgs[@]}" --channel=0 >/dev/null
+  log "Installed ${pkgs[*]}"
 fi
 
-# MODE=run
-log "Starting run mode (API=$API TARGET=$TARGET SHARD=${SHARD:-all})"
-install_sdk
-
-avdmgr=$(command -v avdmanager || echo "$SDK_DIR/cmdline-tools/latest/bin/avdmanager")
 log "Creating clean AVD $AVD_NAME (4 vCPUs)..."
 { echo no || true; } | "$avdmgr" create avd --force -n "$AVD_NAME" --package "$PKG" >/dev/null
 printf 'hw.cpu.ncore=4\n' >> "$AVD_DIR/config.ini"
@@ -110,10 +101,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Download APK in parallel while emulator cold-boots
-wait_for_apk &
-APK_PID=$!
-
 log "Cold-booting emulator (-no-snapshot)..."
 "$EMU" "${EMU_FLAGS[@]}" > emu-run.log 2>&1 &
 EMU_PID=$!
@@ -123,6 +110,6 @@ wait_boot
 "$ADB" shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; wm dismiss-keyguard >/dev/null 2>&1 || true'
 
 wait "$APK_PID"
-log "Emulator and APK ready; starting device-test.sh (SHARD=${SHARD:-all})"
+log "Emulator and APK ready; starting device-test.sh (SHARD=$SHARD)"
 
-SHARD="${SHARD:-all}" bash .github/device-test.sh
+SHARD="$SHARD" bash .github/device-test.sh
