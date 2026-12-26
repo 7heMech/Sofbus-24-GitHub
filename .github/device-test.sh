@@ -526,7 +526,9 @@ run_widget_metro_dark() {
 
 # Replace the loaded arrivals with a busy stop, so the screenshots don't depend on the hour
 busy_stop() {
-  stop_app
+  # Android loads the arrivals again after a force stop, so only the process is killed
+  kill_app() { adb shell "pid=\$(pidof $PKG) && kill -9 \$pid"; sleep 1; }
+  kill_app
   widget_settings > "$WORK_DIR/widget.xml"
   python3 - "$WORK_DIR/widget.xml" "$(adb shell date +%s | tr -d '\r')" <<'PY'
 import json, sys, time
@@ -551,9 +553,8 @@ for item in tree.getroot():
         item.text = json.dumps(data, ensure_ascii=False)
 tree.write(path, encoding='utf-8', xml_declaration=True)
 PY
+  kill_app
   write_file shared_prefs/arrivals_widget.xml "$WORK_DIR/widget.xml"
-  # A stopped application doesn't receive the changes of the size
-  adb shell am start -W -n $PKG/.Preferences > /dev/null
 }
 
 # Only screenshots: all sizes with all settings for the time
@@ -573,6 +574,10 @@ run_widget_sizes() {
     wait_screen 'arrivals_widget_minutes' 15 || true
     check "widget $stop $time" "$([ $time = timeArrival ] && echo "$CLOCK_VIEW" || echo "$MINUTES_VIEW")" "$UI"
     [ "$stop" = 1287 ] && busy_stop
+    if [ "$stop" = 1287 ]; then
+      resize 280 150; UI=$(screen)
+      check "screenshots with a busy stop" 'text="280" resource-id="[^"]*arrivals_widget_line"' "$UI"
+    fi
     for size in 110x74 180x74 280x74 350x74 110x150 180x150 280x150 350x150 110x233 180x233 280x233 350x233; do
       resize ${size%x*} ${size#*x}
       shot "size-$stop-$time-$night-$size"
@@ -767,12 +772,18 @@ run_settings_switch() {
     [ -n "$XY" ] && break
     adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 20 / 100)) 250; sleep 0.5
   done
-  # A tap while the list is still scrolling only stops it, so wait and read the position again
+  # Wait until the list stops and read the position again
   sleep 2
   XY=$(screen | grep -oE 'text="Share favorite stops"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ')
   adb exec-out screencap -p > device-out/settings-off.png
   read -r X1 Y1 X2 Y2 <<<"$XY"
   if [ -n "$XY" ]; then
+    # A slow emulator may take the scrolling for a tap on the switch
+    if grep -q 'status=ok' <<<"$(status /v1/saved)"; then
+      echo "NOTE: turned on by the scrolling, turning it off"
+      adb shell input tap $(((X1 + X2) / 2)) $(((Y1 + Y2) / 2))
+      wait_saved_status status=access_disabled > /dev/null
+    fi
     adb shell input tap $(((X1 + X2) / 2)) $(((Y1 + Y2) / 2)); sleep 1
     adb exec-out screencap -p > device-out/settings-on.png
     check "turned on from the settings" 'status=ok' "$(wait_saved_status status=ok)"
