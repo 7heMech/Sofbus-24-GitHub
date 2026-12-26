@@ -4,6 +4,7 @@ name: Android
 on:
   push:
     branches: ['ci/**', 'opus/**', 'neon/**', 'feature/automation-api*']
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -11,6 +12,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
@@ -25,12 +27,41 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
-      - name: Build and unit test
-        run: sh ./gradlew :sofbus24:assembleDebug :sofbus24:testDebugUnitTest --console=plain --stacktrace
+      - name: Build app, unit tests, and probe
+        run: |
+          compile_probe() {
+            set -euo pipefail
+            SDK_DIR=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+            TOOLS=$(ls -d "$SDK_DIR"/build-tools/* | sort -V | tail -1)
+            JAR=$(ls -d "$SDK_DIR"/platforms/android-36*/android.jar | sort -V | tail -1)
+            mkdir -p probe-out/classes
+            javac -Xlint:none -nowarn -source 8 -target 8 -cp "$JAR" -d probe-out/classes .github/probe/*.java
+            "$TOOLS/d8" --min-api 24 --lib "$JAR" --output probe-out $(find probe-out/classes -name '*.class')
+            "$TOOLS/aapt2" link -o probe-out/probe.apk -I "$JAR" --manifest .github/probe/AndroidManifest.xml
+            (cd probe-out && zip -q probe.apk classes.dex)
+            keytool -genkeypair -keystore probe-out/key -storepass android -alias a -keyalg RSA -dname CN=probe 2>/dev/null
+            "$TOOLS/zipalign" -f 4 probe-out/probe.apk probe-out/aligned.apk
+            "$TOOLS/apksigner" sign --ks probe-out/key --ks-pass pass:android probe-out/aligned.apk
+          }
+          PROBE_PID=""
+          if ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/platforms/android-36*/android.jar >/dev/null 2>&1; then
+            compile_probe &
+            PROBE_PID=$!
+          fi
+          sh ./gradlew :sofbus24:assembleDebug :sofbus24:testDebugUnitTest \
+            --build-cache --parallel --console=plain --stacktrace
+          if [ -n "$PROBE_PID" ]; then
+            wait "$PROBE_PID"
+          else
+            compile_probe
+          fi
+          mkdir -p ci-apk
+          cp sofbus24/build/outputs/apk/debug/*.apk probe-out/aligned.apk ci-apk/
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: sofbus24/build/outputs/apk/debug/*.apk
+          path: ci-apk/*.apk
+          compression-level: 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -39,40 +70,78 @@ jobs:
           if-no-files-found: ignore
 
   device:
-    needs: build
+    # Starts in parallel with build; downloads the apk artifact while the emulator boots.
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { api: 24, target: default }
-          - { api: 36, target: google_apis }
-          # 'cmd app_function' is not implemented in 36.0
-          - { api: '36.1', target: google_apis }
-          - { api: '37.0', target: google_apis }
+          - { api: '24',   target: default,     shard: api,      cache_save: true,  emu_bin_save: true  }
+          - { api: '24',   target: default,     shard: widget,   cache_save: false, emu_bin_save: false }
+          - { api: '36',   target: google_apis, shard: api,      cache_save: true,  emu_bin_save: false }
+          - { api: '36',   target: google_apis, shard: widget,   cache_save: false, emu_bin_save: false }
+          - { api: '36',   target: google_apis, shard: launcher, cache_save: false, emu_bin_save: false }
+          - { api: '36',   target: google_apis, shard: ui,       cache_save: false, emu_bin_save: false }
+          - { api: '36.1', target: google_apis, shard: api,      cache_save: true,  emu_bin_save: false }
+          - { api: '36.1', target: google_apis, shard: widget,   cache_save: false, emu_bin_save: false }
+          - { api: '36.1', target: google_apis, shard: launcher, cache_save: false, emu_bin_save: false }
+          - { api: '36.1', target: google_apis, shard: ui,       cache_save: false, emu_bin_save: false }
+          - { api: '37.0', target: google_apis, shard: api,      cache_save: true,  emu_bin_save: false }
+          - { api: '37.0', target: google_apis, shard: widget,   cache_save: false, emu_bin_save: false }
+          - { api: '37.0', target: google_apis, shard: launcher, cache_save: false, emu_bin_save: false }
+          - { api: '37.0', target: google_apis, shard: ui,       cache_save: false, emu_bin_save: false }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: apk
-          path: apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Device checks
-        uses: reactivecircus/android-emulator-runner@v2
+      - name: Restore emulator binary cache
+        id: emu-bin-cache
+        uses: actions/cache/restore@v4
         with:
-          api-level: ${{ matrix.api }}
-          target: ${{ matrix.target }}
-          arch: x86_64
-          disable-animations: true
-          script: bash .github/device-test.sh
+          path: /usr/local/lib/android/sdk/emulator
+          key: emu-bin-v1-linux-x86_64
+      - name: Restore system image cache
+        id: sysimg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-${{ matrix.api }}/${{ matrix.target }}/x86_64
+          key: emu-sysimg-v1-api${{ matrix.api }}-${{ matrix.target }}-x86_64
+      - name: Install missing SDK packages (cold run)
+        if: matrix.cache_save && (steps.emu-bin-cache.outputs.cache-hit != 'true' || steps.sysimg-cache.outputs.cache-hit != 'true')
+        env:
+          MODE: prepare
+          API: ${{ matrix.api }}
+          TARGET: ${{ matrix.target }}
+        run: bash .github/emulator.sh
+      - name: Save emulator binary cache
+        if: matrix.emu_bin_save && steps.emu-bin-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /usr/local/lib/android/sdk/emulator
+          key: emu-bin-v1-linux-x86_64
+      - name: Save system image cache
+        if: matrix.cache_save && steps.sysimg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-${{ matrix.api }}/${{ matrix.target }}/x86_64
+          key: emu-sysimg-v1-api${{ matrix.api }}-${{ matrix.target }}-x86_64
+      - name: Device checks
+        env:
+          MODE: run
+          API: ${{ matrix.api }}
+          TARGET: ${{ matrix.target }}
+          SHARD: ${{ matrix.shard }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/emulator.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: device-api${{ matrix.api }}
+          name: device-api${{ matrix.api }}-${{ matrix.shard }}
           path: device-out
           if-no-files-found: ignore
