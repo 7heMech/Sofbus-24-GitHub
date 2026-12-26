@@ -524,4 +524,24 @@
     <string name="automation_bad_param">Непознат параметър „%1$s“. Използвайте: %2$s.</string>
     <string name="automation_bad_path">Непознат адрес „%1$s“. Използвайте /v1/arrivals, /v1/saved или /v1/stops.</string>
 
+    <!-- Automation Plugin -->
+    <string name="automation_plugin_title">Софбус 24: Пристигания</string>
+    <string name="automation_plugin_stop">Номер на спирка</string>
+    <string name="automation_plugin_line">Линия</string>
+    <string name="automation_plugin_choose_stop">Избор от любимите спирки</string>
+    <string name="automation_plugin_all_stops">Всички любими спирки</string>
+    <string name="automation_plugin_all_lines">Всички линии</string>
+    <string name="automation_plugin_info" formatted="false">Можете да използвате и променливи, например %line1. Резултатът е в %text, както и в масивите %minutes(), %time(), %line() и %stop(). При грешка причината е в %errmsg.</string>
+    <string name="automation_plugin_blurb">Спирка: %1$s, линия: %2$s</string>
+    <string name="automation_plugin_variable_text">Готов текст за първите 3 превозни средства</string>
+    <string name="automation_plugin_variable_count">Брой превозни средства</string>
+    <string name="automation_plugin_variable_status">Статус (ok, no_arrivals и други)</string>
+    <string name="automation_plugin_variable_error">Причина за грешката</string>
+    <string name="automation_plugin_variable_minutes">Оставащи минути</string>
+    <string name="automation_plugin_variable_time">Часове на пристигане</string>
+    <string name="automation_plugin_variable_line">Линии</string>
+    <string name="automation_plugin_variable_direction">Направления</string>
+    <string name="automation_plugin_variable_stop">Номера на спирките</string>
+    <string name="automation_plugin_variable_stop_name">Имена на спирките</string>
+
 </resources>

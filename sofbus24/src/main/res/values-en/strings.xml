@@ -510,4 +510,24 @@
     <string name="automation_bad_param">Unknown parameter \"%1$s\". Use: %2$s.</string>
     <string name="automation_bad_path">Unknown address \"%1$s\". Use /v1/arrivals, /v1/saved or /v1/stops.</string>
 
+    <!-- Automation Plugin -->
+    <string name="automation_plugin_title">Sofbus 24: Arrivals</string>
+    <string name="automation_plugin_stop">Stop number</string>
+    <string name="automation_plugin_line">Line</string>
+    <string name="automation_plugin_choose_stop">Choose from the favorite stops</string>
+    <string name="automation_plugin_all_stops">All favorite stops</string>
+    <string name="automation_plugin_all_lines">All lines</string>
+    <string name="automation_plugin_info" formatted="false">You can also use variables, for example %line1. The result is in %text and in the arrays %minutes(), %time(), %line() and %stop(). In case of an error, the reason is in %errmsg.</string>
+    <string name="automation_plugin_blurb">Stop: %1$s, line: %2$s</string>
+    <string name="automation_plugin_variable_text">Ready-made text for the first 3 vehicles</string>
+    <string name="automation_plugin_variable_count">Number of vehicles</string>
+    <string name="automation_plugin_variable_status">Status (ok, no_arrivals and others)</string>
+    <string name="automation_plugin_variable_error">Reason for the error</string>
+    <string name="automation_plugin_variable_minutes">Minutes left</string>
+    <string name="automation_plugin_variable_time">Times of arrival</string>
+    <string name="automation_plugin_variable_line">Lines</string>
+    <string name="automation_plugin_variable_direction">Directions</string>
+    <string name="automation_plugin_variable_stop">Stop numbers</string>
+    <string name="automation_plugin_variable_stop_name">Stop names</string>
+
 </resources>
