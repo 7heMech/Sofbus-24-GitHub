@@ -489,4 +489,24 @@
     <!-- Application or Database Update -->
     <string name="update_db_app_choice">Check for update</string>
 
+    <!-- Automation / Tasker Plugin -->
+    <string name="automation_tasker_plugin_name">Sofbus 24: Get Arrivals</string>
+    <string name="automation_tasker_saved_stop_label">Saved stop (optional)</string>
+    <string name="automation_tasker_all_saved_stops">All saved stops</string>
+    <string name="automation_tasker_stop_label">Stop code (or Tasker variable)</string>
+    <string name="automation_tasker_stop_hint" formatted="false">e.g. 0012 or %stop (empty = saved stops)</string>
+    <string name="automation_tasker_line_label" formatted="false">Line (optional, supports %variables)</string>
+    <string name="automation_tasker_line_hint" formatted="false">e.g. 76, M1 or %line1</string>
+    <string name="automation_tasker_type_label">Transport type (optional)</string>
+    <string name="automation_tasker_type_any">Any type</string>
+    <string name="automation_tasker_type_bus">Bus</string>
+    <string name="automation_tasker_type_tram">Tram</string>
+    <string name="automation_tasker_type_trolley">Trolley</string>
+    <string name="automation_tasker_type_metro">Metro</string>
+    <string name="automation_tasker_privacy_warning">Querying saved stops requires enabling "Share saved stops with other apps" in Sofbus 24 Preferences.</string>
+    <string name="automation_tasker_open_preferences">Open Preferences</string>
+    <string name="automation_tasker_vars_help" formatted="false">Output variables: %sofbus_text, %sofbus_status, %sofbus_count, %sofbus_minutes(), %sofbus_line(), %sofbus_stop(), %sofbus_time(), %sofbus_type(), %sofbus_direction().</string>
+    <string name="automation_tasker_blurb_stop">Stop %s</string>
+    <string name="automation_tasker_blurb_line">line %s</string>
+
 </resources>

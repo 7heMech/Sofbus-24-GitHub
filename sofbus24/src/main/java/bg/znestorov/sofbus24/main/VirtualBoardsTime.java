@@ -25,6 +25,8 @@ import com.nostra13.universalimageloader.core.ImageLoader;
 import com.nostra13.universalimageloader.core.assist.FailReason;
 import com.nostra13.universalimageloader.core.listener.SimpleImageLoadingListener;
 
+import bg.znestorov.sofbus24.automation.AutomationTextFormatter;
+import bg.znestorov.sofbus24.automation.DeepLinkActivity;
 import bg.znestorov.sofbus24.databases.FavouritesDataSource;
 import bg.znestorov.sofbus24.entity.GlobalEntity;
 import bg.znestorov.sofbus24.entity.HtmlRequestCodesEnum;
@@ -59,6 +61,9 @@ public class VirtualBoardsTime extends FragmentActivity {
     private TextViewWithImages vbTimeLegend;
     private VirtualBoardsStationEntity vbTimeStation;
     private VehicleEntity vbTimeVehicle;
+    private String vbTimeInitialEmptyText = "";
+    private String vbTimeLineFilter;
+    private String vbTimeTypeFilter;
     private FavouritesDataSource favouritesDatasource;
     private boolean isFavouriteStation;
 
@@ -76,9 +81,12 @@ public class VirtualBoardsTime extends FragmentActivity {
         favouritesDatasource = new FavouritesDataSource(context);
         this.savedInstanceState = savedInstanceState;
 
-        initBundleInfo();
+        if (!initBundleInfo()) {
+            finish();
+            return;
+        }
         initLayoutFields();
-        startVirtualBoardsTimeFragment("");
+        startVirtualBoardsTimeFragment(vbTimeInitialEmptyText);
         isVirtualBoardsStationFavourite();
 
         // Resolve the issue of the action bar overlapping on Android 16+
@@ -186,13 +194,23 @@ public class VirtualBoardsTime extends FragmentActivity {
 
     /**
      * Get the vehicles list and the station from the Bundle object
+     *
+     * @return true if a valid station was supplied, false otherwise
      */
-    private void initBundleInfo() {
-        Bundle extras = getIntent().getExtras();
+    private boolean initBundleInfo() {
+        Bundle extras = getIntent() != null ? getIntent().getExtras() : null;
+        if (extras == null) {
+            return false;
+        }
         vbTimeStation = (VirtualBoardsStationEntity) extras
                 .get(Constants.BUNDLE_VIRTUAL_BOARDS_TIME_STATION);
         vbTimeVehicle = (VehicleEntity) extras
                 .get(Constants.BUNDLE_VIRTUAL_BOARDS_TIME_VEHICLE);
+        String emptyText = extras.getString(Constants.BUNDLE_VIRTUAL_BOARDS_TIME_EMPTY_LIST);
+        vbTimeInitialEmptyText = emptyText != null ? emptyText : "";
+        vbTimeLineFilter = extras.getString(Constants.BUNDLE_VIRTUAL_BOARDS_TIME_LINE_FILTER);
+        vbTimeTypeFilter = extras.getString(Constants.BUNDLE_VIRTUAL_BOARDS_TIME_TYPE_FILTER);
+        return vbTimeStation != null;
     }
 
     /**
@@ -315,6 +333,15 @@ public class VirtualBoardsTime extends FragmentActivity {
      */
     public void refreshVirtualBoardsTimeFragment(
             VirtualBoardsStationEntity newVBTimeStation, String vbTimeEmptyText) {
+        if (newVBTimeStation != null && (vbTimeLineFilter != null || vbTimeTypeFilter != null)) {
+            DeepLinkActivity.filterStationVehicles(newVBTimeStation, vbTimeLineFilter, vbTimeTypeFilter);
+            if (newVBTimeStation.getVehiclesList().isEmpty() && Utils.isEmpty(vbTimeEmptyText)) {
+                String stopLabel = newVBTimeStation.getName() + " (" + newVBTimeStation.getFormattedNumber() + ")";
+                vbTimeEmptyText = AutomationTextFormatter.noArrivalsMessage(
+                        stopLabel, vbTimeLineFilter, LanguageChange.getUserLocale(context));
+            }
+        }
+
         // Refresh the time of info retrieval
         vbTimeCurrentTime.setText(String.format(
                 getString(R.string.vb_time_current_time),

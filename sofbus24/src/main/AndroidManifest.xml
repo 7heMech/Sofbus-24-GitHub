@@ -234,6 +234,41 @@
             android:authorities="${applicationId}.api"
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
+
+        <!-- Deep Links (sofbus24://stop/0012, sofbus24://stop/0012?line=76) -->
+        <activity
+            android:name="bg.znestorov.sofbus24.automation.DeepLinkActivity"
+            android:exported="true"
+            android:theme="@style/TransparentTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="sofbus24" />
+            </intent-filter>
+        </activity>
+
+        <!-- Locale / Tasker / MacroDroid / Automate Plugin -->
+        <activity
+            android:name="bg.znestorov.sofbus24.automation.tasker.TaskerEditActivity"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher"
+            android:label="@string/automation_tasker_plugin_name">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name="bg.znestorov.sofbus24.automation.tasker.TaskerFireReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+            </intent-filter>
+        </receiver>
     </application>
 
     <!-- Allow Sofbus 24 to access HMS Core and query other apps on the user device -->

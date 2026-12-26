@@ -503,4 +503,24 @@
     <!-- Application or Database Update -->
     <string name="update_db_app_choice">Актуализация</string>
 
+    <!-- Automation / Tasker Plugin -->
+    <string name="automation_tasker_plugin_name">Sofbus 24: Пристигания</string>
+    <string name="automation_tasker_saved_stop_label">Любима спирка (по избор)</string>
+    <string name="automation_tasker_all_saved_stops">Всички любими спирки</string>
+    <string name="automation_tasker_stop_label">Код на спирка (или Tasker променлива)</string>
+    <string name="automation_tasker_stop_hint" formatted="false">напр. 0012 или %stop (празно = любими)</string>
+    <string name="automation_tasker_line_label" formatted="false">Линия (по избор, поддържа %променливи)</string>
+    <string name="automation_tasker_line_hint" formatted="false">напр. 76, M1 или %line1</string>
+    <string name="automation_tasker_type_label">Вид транспорт (по избор)</string>
+    <string name="automation_tasker_type_any">Всички видове</string>
+    <string name="automation_tasker_type_bus">Автобус</string>
+    <string name="automation_tasker_type_tram">Трамвай</string>
+    <string name="automation_tasker_type_trolley">Тролей</string>
+    <string name="automation_tasker_type_metro">Метро</string>
+    <string name="automation_tasker_privacy_warning">За заявки по любими спирки трябва да включите „Споделяне на любимите спирки“ в Настройки на Sofbus 24.</string>
+    <string name="automation_tasker_open_preferences">Отвори Настройки</string>
+    <string name="automation_tasker_vars_help" formatted="false">Връщани променливи: %sofbus_text, %sofbus_status, %sofbus_count, %sofbus_minutes(), %sofbus_line(), %sofbus_stop(), %sofbus_time(), %sofbus_type(), %sofbus_direction().</string>
+    <string name="automation_tasker_blurb_stop">Спирка %s</string>
+    <string name="automation_tasker_blurb_line">линия %s</string>
+
 </resources>
