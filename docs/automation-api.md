@@ -150,3 +150,20 @@ sofbus24://stop/0012?line=6
 ```sh
 adb shell "am start -a android.intent.action.VIEW -d 'sofbus24://stop/0012?line=6'"
 ```
+
+## Gemini (AppFunctions)
+
+On Android 16+ the same questions are available as
+[AppFunctions](https://developer.android.com/ai/appfunctions) - `getArrivals`, `getSavedStops` and
+`findStops`. The system assistants find them by their descriptions (`assets/app_functions_v2.xml`).
+The results contain the same `status` and `message`, and the switch from Privacy is respected.
+
+Which applications are allowed to be used is decided by Google. At the moment Gemini needs the
+developer to be approved for its preview program.
+
+```sh
+adb shell cmd app_function list-app-functions --package bg.znestorov.sofbus24.main
+adb shell "cmd app_function execute-app-function --package bg.znestorov.sofbus24.main \
+  --function 'bg.znestorov.sofbus24.automation.AutomationFunctionsService#getArrivals' \
+  --parameters '{\"stop\": \"0012\"}'"
+```

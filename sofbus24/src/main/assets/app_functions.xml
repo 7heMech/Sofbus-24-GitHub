@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- The functions for the older versions of Android 16, see app_functions_v2.xml -->
+<appfunctions>
+    <appfunction>
+        <function_id>bg.znestorov.sofbus24.automation.AutomationFunctionsService#getArrivals</function_id>
+        <enabled_by_default>true</enabled_by_default>
+    </appfunction>
+    <appfunction>
+        <function_id>bg.znestorov.sofbus24.automation.AutomationFunctionsService#getSavedStops</function_id>
+        <enabled_by_default>true</enabled_by_default>
+    </appfunction>
+    <appfunction>
+        <function_id>bg.znestorov.sofbus24.automation.AutomationFunctionsService#findStops</function_id>
+        <enabled_by_default>true</enabled_by_default>
+    </appfunction>
+</appfunctions>
