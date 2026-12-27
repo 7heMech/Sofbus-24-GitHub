@@ -50,7 +50,7 @@ class ArrivalsWidgetRenderer {
     /**
      * The width of the minutes and the next vehicles in a wide tile
      */
-    private static final int MAX_MINUTES_WIDTH = 72;
+    private static final int MAX_MINUTES_WIDTH = 64;
 
     private final Context context;
     private final AppAutomationSource source;
@@ -270,7 +270,7 @@ class ArrivalsWidgetRenderer {
             laterWidth = (width - 10) / columns - 18;
             size = getTileTextSize(minutes, laterWidth);
         } else if (isTimeTile) {
-            size = width < 330 ? 24 : 28;
+            size = width < 330 ? 22 : 25;
             laterWidth = (width - 10) / columns - 28 - (int) (size * 2.6f);
         } else if (isDirection) {
             size = isArrivalTime ? 20 : minutes > 99 ? 19 : 26;
@@ -357,7 +357,7 @@ class ArrivalsWidgetRenderer {
         float contentHeight = (height - 35f) / rows - 28 - (isBothTimes ? 14 : 0);
         float digits = Math.max(2, String.valueOf(minutes).length()) * DIGIT_WIDTH;
 
-        return Math.min(32, Math.min(contentHeight / 1.17f,
+        return Math.min(26, Math.min(contentHeight / 1.17f,
                 (contentWidth - 2 * SMALL_TEXT_DIGIT_WIDTH - 4) / digits));
     }
 

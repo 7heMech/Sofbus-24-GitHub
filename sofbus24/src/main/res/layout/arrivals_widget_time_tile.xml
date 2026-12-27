@@ -84,6 +84,6 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/arrivals_widget_text"
-            android:textSize="27dp" />
+            android:textSize="22dp" />
     </LinearLayout>
 </FrameLayout>
