@@ -48,6 +48,18 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textSize="13sp" />
+
+                <!-- Only for the metro -->
+                <TextView
+                    android:id="@+id/arrivals_widget_direction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="@color/arrivals_widget_secondary_text"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout

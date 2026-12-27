@@ -16,12 +16,10 @@ import android.widget.RemoteViews;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import bg.znestorov.sofbus24.main.R;
@@ -52,12 +50,16 @@ class ArrivalsWidgetRenderer {
      */
     private static final int SIDE_MARGIN = 5;
 
+    /**
+     * The width of a metro line and the first letters of its direction
+     */
+    private static final int MIN_DIRECTION_WIDTH = 38;
+
     private final Context context;
     private final AppAutomationSource source;
     private final ArrivalsWidgetData data;
     private final long now;
     private final List<List<Arrival>> lines;
-    private final Set<String> repeatedLines = new HashSet<>();
 
     private final int width;
     private final int height;
@@ -98,9 +100,8 @@ class ArrivalsWidgetRenderer {
         this.height = (int) ((optionsHeight == 0 ? DEFAULT_HEIGHT : optionsHeight) / fontScale);
         this.isNarrow = width < 150;
 
-        boolean areDirectionsShown = areDirectionsChosen && height >= 200 && !isNarrow;
-        this.lines = getLines(areDirectionsShown);
-        this.hasDirections = areDirectionsShown || !repeatedLines.isEmpty();
+        this.hasDirections = areDirectionsChosen && height >= 200 && !isNarrow;
+        this.lines = getLines();
 
         selectLayout();
     }
@@ -156,21 +157,18 @@ class ArrivalsWidgetRenderer {
      * directions stop at the same metro station, so they are always separated. The directions of
      * the other vehicles differ only by their last stop.
      */
-    private List<List<Arrival>> getLines(boolean areDirectionsShown) {
+    private List<List<Arrival>> getLines() {
         Map<String, List<Arrival>> groups = new LinkedHashMap<>();
-        Set<String> names = new HashSet<>();
         for (Arrival arrival : data.arrivals) {
             if (arrival.getEpochMs() < now - LATE_MS) {
                 continue;
             }
 
-            boolean isSeparated = areDirectionsShown || ApiInput.TYPE_METRO.equals(arrival.getType());
-            String key = getName(arrival) + (isSeparated ? "|" + arrival.getDirection() : "");
+            boolean isSeparated = hasDirections || isMetro(arrival);
+            String key = arrival.getType() + "|" + arrival.getLine()
+                    + (isSeparated ? "|" + arrival.getDirection() : "");
             if (!groups.containsKey(key)) {
                 groups.put(key, new ArrayList<Arrival>());
-                if (!names.add(getName(arrival))) {
-                    repeatedLines.add(getName(arrival));
-                }
             }
             groups.get(key).add(arrival);
         }
@@ -178,8 +176,8 @@ class ArrivalsWidgetRenderer {
         return new ArrayList<>(groups.values());
     }
 
-    private static String getName(Arrival arrival) {
-        return arrival.getType() + "|" + arrival.getLine();
+    private static boolean isMetro(Arrival arrival) {
+        return ApiInput.TYPE_METRO.equals(arrival.getType());
     }
 
     private void selectLayout() {
@@ -194,10 +192,14 @@ class ArrivalsWidgetRenderer {
         } else if (height < 130) {
             layoutId = R.layout.arrivals_widget_cell;
             columns = width < 250 ? 2 : width < 330 ? 3 : 4;
+            // The direction of the metro doesn't fit next to the longer text of the time
+            if (isArrivalTime && columns > 2 && !isEmpty() && isMetro(lines.get(0).get(0))) {
+                columns--;
+            }
             rows = bodyHeight / 36;
         } else if (hasDirections) {
             layoutId = R.layout.arrivals_widget_direction;
-            columns = width >= 250 && height < 200 ? 2 : 1;
+            columns = 1;
             rows = bodyHeight / 46;
             isList = true;
         } else if (isArrivalTime) {
@@ -250,7 +252,7 @@ class ArrivalsWidgetRenderer {
     }
 
     /**
-     * Fill the item of a line. All layouts have the same views, but some don't have a direction.
+     * Fill the item of a line. All layouts have the same views.
      *
      * @param vehicles the vehicles of the line, starting from the soonest one
      */
@@ -282,13 +284,10 @@ class ArrivalsWidgetRenderer {
         }
 
         // There is a place only for one of them next to the minutes
-        boolean isMetro = ApiInput.TYPE_METRO.equals(arrival.getType());
         String later;
         if (isTile) {
             int digits = String.valueOf(minutes).length();
             later = getSideMinutes(vehicles, laterWidth - digits * DIGIT_WIDTH * size - SIDE_MARGIN);
-        } else if (isCell && isMetro) {
-            later = arrival.getDirection();
         } else if (isLine && (isArrivalTime || isBothTimes)) {
             later = "";
         } else if (isArrivalTime) {
@@ -323,7 +322,7 @@ class ArrivalsWidgetRenderer {
         views.setTextViewTextSize(R.id.arrivals_widget_minutes, TypedValue.COMPLEX_UNIT_DIP, size);
         views.setTextViewText(R.id.arrivals_widget_time, arrival.getTime().substring(2));
         views.setViewVisibility(R.id.arrivals_widget_time,
-                isBothTimes && !(isCell && isMetro) ? View.VISIBLE : View.GONE);
+                isBothTimes ? View.VISIBLE : View.GONE);
         views.setTextViewText(R.id.arrivals_widget_later, later);
         if (isTile) {
             views.setTextViewText(R.id.arrivals_widget_next_time,
@@ -331,11 +330,11 @@ class ArrivalsWidgetRenderer {
             views.setViewVisibility(R.id.arrivals_widget_next_time,
                     isBothTimes ? View.VISIBLE : View.GONE);
         }
-        if (isDirection || isLine) {
-            views.setTextViewText(R.id.arrivals_widget_direction, arrival.getDirection());
-            views.setViewVisibility(R.id.arrivals_widget_direction,
-                    isDirection || isMetro ? View.VISIBLE : View.GONE);
-        }
+        // The next vehicles are more important, so the direction is only in the space after the line
+        boolean hasSpace = !isCell || laterWidth >= MIN_DIRECTION_WIDTH;
+        views.setTextViewText(R.id.arrivals_widget_direction, arrival.getDirection());
+        views.setViewVisibility(R.id.arrivals_widget_direction,
+                isDirection || (isMetro(arrival) && hasSpace) ? View.VISIBLE : View.GONE);
         if (isDirection || isCell || isTimeTile) {
             views.setViewVisibility(R.id.arrivals_widget_later,
                     later.isEmpty() ? View.GONE : View.VISIBLE);
