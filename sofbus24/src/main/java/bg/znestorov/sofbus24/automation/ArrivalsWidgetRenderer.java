@@ -48,9 +48,9 @@ class ArrivalsWidgetRenderer {
     private static final float SMALL_TEXT_DIGIT_WIDTH = 6.8f;
 
     /**
-     * The width of the minutes and the next vehicles in a wide tile
+     * The space between the minutes and the next vehicles in a tile
      */
-    private static final int MAX_MINUTES_WIDTH = 64;
+    private static final int SIDE_MARGIN = 5;
 
     private final Context context;
     private final AppAutomationSource source;
@@ -286,7 +286,7 @@ class ArrivalsWidgetRenderer {
         String later;
         if (isTile) {
             int digits = String.valueOf(minutes).length();
-            later = getSideMinutes(vehicles, Math.min(MAX_MINUTES_WIDTH, laterWidth) - digits * DIGIT_WIDTH * size - 3);
+            later = getSideMinutes(vehicles, laterWidth - digits * DIGIT_WIDTH * size - SIDE_MARGIN);
         } else if (isCell && isMetro) {
             later = arrival.getDirection();
         } else if (isLine && (isArrivalTime || isBothTimes)) {
@@ -326,10 +326,6 @@ class ArrivalsWidgetRenderer {
                 isBothTimes && !(isCell && isMetro) ? View.VISIBLE : View.GONE);
         views.setTextViewText(R.id.arrivals_widget_later, later);
         if (isTile) {
-            // Keep the next vehicles near the minutes if the tile is wide
-            float density = context.getResources().getDisplayMetrics().density;
-            views.setViewPadding(R.id.arrivals_widget_later, 0, 0,
-                    Math.round(Math.max(0, laterWidth - MAX_MINUTES_WIDTH) * density), 0);
             views.setTextViewText(R.id.arrivals_widget_next_time,
                     getLater(vehicles, true, 2, laterWidth - 20));
             views.setViewVisibility(R.id.arrivals_widget_next_time,
@@ -358,7 +354,7 @@ class ArrivalsWidgetRenderer {
         float digits = Math.max(2, String.valueOf(minutes).length()) * DIGIT_WIDTH;
 
         return Math.min(26, Math.min(contentHeight / 1.17f,
-                (contentWidth - 2 * SMALL_TEXT_DIGIT_WIDTH - 4) / digits));
+                (contentWidth - 2 * SMALL_TEXT_DIGIT_WIDTH - SIDE_MARGIN) / digits));
     }
 
     /**

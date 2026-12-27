@@ -71,9 +71,9 @@
             <!-- The next vehicles are one below the other -->
             <TextView
                 android:id="@+id/arrivals_widget_later"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:layout_marginStart="5dp"
                 android:gravity="end"
                 android:includeFontPadding="false"
                 android:maxLines="2"
