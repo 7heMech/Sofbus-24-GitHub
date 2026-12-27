@@ -545,6 +545,9 @@
     <string name="automation_plugin_variable_stop_name">Имена на спирките</string>
 
     <!-- Arrivals widget -->
-    <string name="arrivals_widget_directions">Показвай направленията, когато уиджетът е висок</string>
+    <string name="arrivals_widget_to">към %1$s</string>
+    <string name="arrivals_widget_change_stop">Смени спирката</string>
+    <string name="arrivals_widget_add">Добави уиджета</string>
+    <string name="arrivals_widget_search_info">Напишете име на спирка или номера от табелата.\n\nСпирките, които добавите в Любими, ще се показват тук.</string>
 
 </resources>

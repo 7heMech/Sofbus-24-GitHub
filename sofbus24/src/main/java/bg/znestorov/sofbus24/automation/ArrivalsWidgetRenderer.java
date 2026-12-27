@@ -51,9 +51,11 @@ class ArrivalsWidgetRenderer {
     private static final int SIDE_MARGIN = 5;
 
     /**
-     * The width of a metro line and the first letters of its direction
+     * The width of a line and its direction. Only the first letters are enough for the metro,
+     * because it goes in both directions.
      */
-    private static final int MIN_DIRECTION_WIDTH = 38;
+    private static final int MIN_DIRECTION_WIDTH = 85;
+    private static final int MIN_METRO_DIRECTION_WIDTH = 38;
 
     private final Context context;
     private final AppAutomationSource source;
@@ -66,14 +68,12 @@ class ArrivalsWidgetRenderer {
     private final boolean isNarrow;
     private final boolean isArrivalTime;
     private final boolean isBothTimes;
-    private final boolean hasDirections;
 
     private int layoutId;
     private int columns;
     private int rows;
 
-    ArrivalsWidgetRenderer(Context context, ArrivalsWidgetData data, boolean areDirectionsChosen,
-                           Bundle options) {
+    ArrivalsWidgetRenderer(Context context, ArrivalsWidgetData data, Bundle options) {
         this.context = context;
         // The language of the application may differ from the system one
         this.source = new AppAutomationSource(context);
@@ -100,7 +100,6 @@ class ArrivalsWidgetRenderer {
         this.height = (int) ((optionsHeight == 0 ? DEFAULT_HEIGHT : optionsHeight) / fontScale);
         this.isNarrow = width < 150;
 
-        this.hasDirections = areDirectionsChosen && height >= 200 && !isNarrow;
         this.lines = getLines();
 
         selectLayout();
@@ -164,9 +163,8 @@ class ArrivalsWidgetRenderer {
                 continue;
             }
 
-            boolean isSeparated = hasDirections || isMetro(arrival);
             String key = arrival.getType() + "|" + arrival.getLine()
-                    + (isSeparated ? "|" + arrival.getDirection() : "");
+                    + (isMetro(arrival) ? "|" + arrival.getDirection() : "");
             if (!groups.containsKey(key)) {
                 groups.put(key, new ArrayList<Arrival>());
             }
@@ -178,6 +176,19 @@ class ArrivalsWidgetRenderer {
 
     private static boolean isMetro(Arrival arrival) {
         return ApiInput.TYPE_METRO.equals(arrival.getType());
+    }
+
+    /**
+     * Some vehicles of a line may have a different last stop
+     */
+    private static boolean hasSameDirection(List<Arrival> vehicles) {
+        for (Arrival vehicle : vehicles) {
+            if (!vehicle.getDirection().equals(vehicles.get(0).getDirection())) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void selectLayout() {
@@ -197,11 +208,6 @@ class ArrivalsWidgetRenderer {
                 columns--;
             }
             rows = bodyHeight / 36;
-        } else if (hasDirections) {
-            layoutId = R.layout.arrivals_widget_direction;
-            columns = 1;
-            rows = bodyHeight / 46;
-            isList = true;
         } else if (isArrivalTime) {
             layoutId = R.layout.arrivals_widget_time_tile;
             columns = width < 250 ? 1 : 2;
@@ -263,7 +269,6 @@ class ArrivalsWidgetRenderer {
         boolean isCell = layoutId == R.layout.arrivals_widget_cell;
         boolean isLine = layoutId == R.layout.arrivals_widget_line;
         boolean isTimeTile = layoutId == R.layout.arrivals_widget_time_tile;
-        boolean isDirection = layoutId == R.layout.arrivals_widget_direction;
 
         float size;
         int laterWidth;
@@ -274,9 +279,6 @@ class ArrivalsWidgetRenderer {
         } else if (isTimeTile) {
             size = width < 330 ? 22 : 25;
             laterWidth = (width - 10) / columns - 28 - (int) (size * 2.6f);
-        } else if (isDirection) {
-            size = isArrivalTime ? 20 : minutes > 99 ? 19 : 26;
-            laterWidth = (width - 10) / columns - 120;
         } else {
             size = isArrivalTime ? 15 : minutes > 99 ? 17 : isLine ? 21 : 20;
             laterWidth = (width - 18) / columns - (isArrivalTime ? 53 : 43);
@@ -299,13 +301,14 @@ class ArrivalsWidgetRenderer {
         }
 
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
-        int colorId = getColorId(arrival);
+        int colorId = getColorId(arrival.getType(), arrival.getLine());
         setColor(views, R.id.arrivals_widget_background, "setColorFilter",
-                isFirst ? getTintId(arrival) : R.color.arrivals_widget_tile);
+                isFirst ? getTintId(arrival.getType(), arrival.getLine())
+                        : R.color.arrivals_widget_tile);
         setColor(views, R.id.arrivals_widget_line, "setTextColor", colorId);
         views.setTextViewText(R.id.arrivals_widget_line, arrival.getLine());
 
-        int iconId = getIconId(arrival);
+        int iconId = getIconId(arrival.getType());
         boolean hasIcon = iconId != 0 && !isLine && !(isCell && (width < 250 || isArrivalTime));
         views.setViewVisibility(R.id.arrivals_widget_icon, hasIcon ? View.VISIBLE : View.GONE);
         if (hasIcon) {
@@ -331,11 +334,12 @@ class ArrivalsWidgetRenderer {
                     isBothTimes ? View.VISIBLE : View.GONE);
         }
         // The next vehicles are more important, so the direction is only in the space after the line
-        boolean hasSpace = !isCell || laterWidth >= MIN_DIRECTION_WIDTH;
+        boolean hasSpace = isMetro(arrival) ? !isCell || laterWidth >= MIN_METRO_DIRECTION_WIDTH
+                : !isLine && laterWidth >= MIN_DIRECTION_WIDTH && hasSameDirection(vehicles);
         views.setTextViewText(R.id.arrivals_widget_direction, arrival.getDirection());
         views.setViewVisibility(R.id.arrivals_widget_direction,
-                isDirection || (isMetro(arrival) && hasSpace) ? View.VISIBLE : View.GONE);
-        if (isDirection || isCell || isTimeTile) {
+                hasSpace ? View.VISIBLE : View.GONE);
+        if (isCell || isTimeTile) {
             views.setViewVisibility(R.id.arrivals_widget_later,
                     later.isEmpty() ? View.GONE : View.VISIBLE);
         }
@@ -426,8 +430,11 @@ class ArrivalsWidgetRenderer {
         }
     }
 
-    private static int getIconId(Arrival arrival) {
-        switch (arrival.getType()) {
+    /**
+     * Get the icon of a type or 0 for the metro
+     */
+    static int getIconId(String type) {
+        switch (type) {
             case ApiInput.TYPE_BUS:
                 return R.drawable.arrivals_widget_bus;
             case ApiInput.TYPE_TROLLEY:
@@ -439,8 +446,8 @@ class ArrivalsWidgetRenderer {
         }
     }
 
-    private static int getColorId(Arrival arrival) {
-        switch (arrival.getType()) {
+    static int getColorId(String type, String line) {
+        switch (type) {
             case ApiInput.TYPE_BUS:
                 return R.color.arrivals_widget_bus;
             case ApiInput.TYPE_TROLLEY:
@@ -448,7 +455,6 @@ class ArrivalsWidgetRenderer {
             case ApiInput.TYPE_TRAM:
                 return R.color.arrivals_widget_tram;
             default:
-                String line = arrival.getLine();
                 return line.endsWith("1") ? R.color.arrivals_widget_metro_1
                         : line.endsWith("2") ? R.color.arrivals_widget_metro_2
                         : line.endsWith("3") ? R.color.arrivals_widget_metro_3
@@ -459,8 +465,8 @@ class ArrivalsWidgetRenderer {
     /**
      * Get the background of the first line
      */
-    private static int getTintId(Arrival arrival) {
-        switch (arrival.getType()) {
+    static int getTintId(String type, String line) {
+        switch (type) {
             case ApiInput.TYPE_BUS:
                 return R.color.arrivals_widget_bus_tint;
             case ApiInput.TYPE_TROLLEY:
@@ -468,7 +474,6 @@ class ArrivalsWidgetRenderer {
             case ApiInput.TYPE_TRAM:
                 return R.color.arrivals_widget_tram_tint;
             default:
-                String line = arrival.getLine();
                 return line.endsWith("1") ? R.color.arrivals_widget_metro_1_tint
                         : line.endsWith("2") ? R.color.arrivals_widget_metro_2_tint
                         : line.endsWith("3") ? R.color.arrivals_widget_metro_3_tint

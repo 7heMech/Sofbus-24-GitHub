@@ -34,10 +34,10 @@ class ArrivalsWidgetData {
         this.arrivals = arrivals;
     }
 
-    static ArrivalsWidgetData load(Context context, String stop, String line) {
+    static ArrivalsWidgetData load(Context context, String stop, String line, String type) {
         AutomationApi api = new AutomationApi(context);
         ApiResult<StationEntity> station = api.getStation(stop, line);
-        ApiResult<Arrival> arrivals = api.getArrivals(stop, line, null, null);
+        ApiResult<Arrival> arrivals = api.getArrivals(stop, line, type, null);
         boolean isStationFound = station.getStatus() == ApiStatus.OK;
 
         return new ArrivalsWidgetData(

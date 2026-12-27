@@ -16,7 +16,7 @@ public class ArrivalsWidget extends AppWidgetProvider {
 
     static final String KEY_STOP = "stop_";
     static final String KEY_LINE = "line_";
-    static final String KEY_DIRECTIONS = "directions_";
+    static final String KEY_TYPE = "type_";
     private static final String KEY_DATA = "data_";
 
     /**
@@ -55,10 +55,11 @@ public class ArrivalsWidget extends AppWidgetProvider {
                     for (int widgetId : widgetIds) {
                         String stop = getSettings(context).getString(KEY_STOP + widgetId, null);
                         String line = getSettings(context).getString(KEY_LINE + widgetId, null);
+                        String type = getSettings(context).getString(KEY_TYPE + widgetId, null);
 
                         // The widget may be updated before the stop is chosen
                         if (stop != null) {
-                            String data = ArrivalsWidgetData.load(context, stop, line).toJson();
+                            String data = ArrivalsWidgetData.load(context, stop, line, type).toJson();
                             // The widget may be deleted meanwhile
                             if (getSettings(context).contains(KEY_STOP + widgetId)) {
                                 getSettings(context).edit().putString(KEY_DATA + widgetId, data).apply();
@@ -85,7 +86,7 @@ public class ArrivalsWidget extends AppWidgetProvider {
         for (int widgetId : widgetIds) {
             editor.remove(KEY_STOP + widgetId)
                     .remove(KEY_LINE + widgetId)
-                    .remove(KEY_DIRECTIONS + widgetId)
+                    .remove(KEY_TYPE + widgetId)
                     .remove(KEY_DATA + widgetId);
         }
         editor.apply();
@@ -102,7 +103,6 @@ public class ArrivalsWidget extends AppWidgetProvider {
 
         ArrivalsWidgetData data = ArrivalsWidgetData.fromJson(json);
         ArrivalsWidgetRenderer renderer = new ArrivalsWidgetRenderer(context, data,
-                getSettings(context).getBoolean(KEY_DIRECTIONS + widgetId, false),
                 manager.getAppWidgetOptions(widgetId));
         if (data.message == null && renderer.isEmpty()) {
             // All vehicles have already left

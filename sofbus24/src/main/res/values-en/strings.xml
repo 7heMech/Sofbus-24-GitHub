@@ -531,6 +531,9 @@
     <string name="automation_plugin_variable_stop_name">Stop names</string>
 
     <!-- Arrivals widget -->
-    <string name="arrivals_widget_directions">Show the directions when the widget is tall</string>
+    <string name="arrivals_widget_to">to %1$s</string>
+    <string name="arrivals_widget_change_stop">Change the stop</string>
+    <string name="arrivals_widget_add">Add the widget</string>
+    <string name="arrivals_widget_search_info">Type the name of a stop or the number on its sign.\n\nThe stops that you add to Favorites will be shown here.</string>
 
 </resources>

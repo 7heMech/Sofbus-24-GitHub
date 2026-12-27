@@ -4,10 +4,14 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
+import android.text.TextUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import bg.znestorov.sofbus24.entity.StationEntity;
 import bg.znestorov.sofbus24.entity.VehicleEntity;
@@ -218,6 +222,45 @@ public class VehiclesDataSource {
         vehicle.setDirection(cursor.getString(2));
 
         return vehicle;
+    }
+
+    /**
+     * Get the vehicles passing through some stations. The direction of each vehicle is its route
+     * through the station and a vehicle is returned once for each of its routes.
+     *
+     * @param stations the stations
+     * @return the vehicles by the number of the station (without leading zeroes)
+     */
+    public Map<String, List<VehicleEntity>> getVehiclesViaStations(List<StationEntity> stations) {
+        Map<String, List<VehicleEntity>> vehicles = new HashMap<>();
+        for (StationEntity station : stations) {
+            vehicles.put(Utils.removeLeadingZeroes(station.getNumber()), new ArrayList<VehicleEntity>());
+        }
+        String[] numbers = vehicles.keySet().toArray(new String[0]);
+
+        StringBuilder query = new StringBuilder();
+        query.append(" SELECT DISTINCT VEHI_NUMBER, VEHI_TYPE, VEST_SKGT_NAME, STAT_NUMBER	\n");
+        query.append(" FROM SOF_VEST												\n");
+        query.append(" JOIN SOF_VEHI ON PK_VEHI_ID = FK_VEST_VEHI_ID				\n");
+        query.append(" JOIN SOF_STAT ON PK_STAT_ID = FK_VEST_STAT_ID				\n");
+        query.append(" WHERE STAT_NUMBER IN (%s)									\n");
+        query.append(" ORDER BY VEHI_TYPE, PK_VEHI_ID								\n");
+
+        String placeholders = TextUtils.join(", ", Collections.nCopies(numbers.length, "?"));
+        try (Cursor cursor = database.rawQuery(
+                String.format(query.toString(), placeholders), numbers)) {
+
+            while (cursor.moveToNext()) {
+                VehicleEntity vehicle = cursorToVehicleStation(cursor);
+                if (!"bg".equals(language)) {
+                    vehicle.setDirection(TranslatorCyrillicToLatin.translate(context,
+                            vehicle.getDirection()));
+                }
+                vehicles.get(cursor.getString(3)).add(vehicle);
+            }
+        }
+
+        return vehicles;
     }
 
     /**
