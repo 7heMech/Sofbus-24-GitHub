@@ -48,7 +48,7 @@ ensure_root() {
   fi
 }
 
-preferences() { # allowed language [time type]
+preferences() { # allowed language [time type] [theme]
   stop_app
   cat > "$WORK_DIR/prefs.xml" <<XML
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
@@ -56,6 +56,7 @@ preferences() { # allowed language [time type]
     <boolean name="automationSavedStops" value="$1" />
     <string name="appLanguage">$2</string>
     <string name="timeType">${3:-timeRemaining}</string>
+    <string name="sofbusTheme">${4:-sofbusThemeLight}</string>
 </map>
 XML
   write_file shared_prefs/${PKG}_preferences.xml "$WORK_DIR/prefs.xml"
@@ -187,9 +188,11 @@ NEXT_TIME_VIEW='text="([0-9]{2})?:[0-9]{2}[0-9: ]*" resource-id="[^"]*arrivals_w
 MINUTES_VIEW='text="[0-9]{1,3}" resource-id="[^"]*arrivals_widget_minutes"'
 CLOCK_VIEW='text="[0-9]{2}:[0-9]{2}" resource-id="[^"]*arrivals_widget_minutes"'
 
+SETUP_ROW='arrivals_widget_setup_row"'
+setup_number() { echo "text=\"$1\" resource-id=\"[^\"]*arrivals_widget_setup_number\""; }
+# Choose a favourite stop
 configure() {
-  local hint="${SETTINGS_UI:-}"
-  UI_HINT="$hint" tap automation_plugin_choose_stop 5 0.3 && tap 'text="[^"]*\(1287\)"' 5 0.3 && shot widget-settings && UI_HINT="$hint" tap automation_plugin_save 5 0.3
+  tap "$(setup_number 1287)" 10 0.5 && shot widget-settings && tap arrivals_widget_setup_save 5 0.3
 }
 # The size of the widget in dp
 resize() { adb shell am start -f 0x20000000 -n probe.app/.WidgetHost --ei w "$1" --ei h "$2" > /dev/null; sleep 1; }
@@ -206,17 +209,18 @@ choose_time() {
   tap "text=\"$1\"" 5 0.5
   adb shell am start -f 0x20000000 -n probe.app/.WidgetHost > /dev/null
 }
-type_stop() {
-  local i ui=""
+type_query() {
+  local i
   for i in 1 2 3; do
-    tap 'automation_plugin_stop"' 5 0.3; adb shell input text "$1"; sleep 0.5
-    ui=$(screen)
-    grep -q "text=\"$1\"" <<<"$ui" && break
+    tap 'arrivals_widget_setup_query' 5 0.3; adb shell input text "$1"
+    wait_screen "text=\"$1\" resource-id=\"[^\"]*arrivals_widget_setup_query\"" 5 && break
+    tap 'arrivals_widget_setup_clear' 1 0.3
   done
-  grep -q 'mInputShown=true' <<<"$(adb shell dumpsys input_method)" && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
-  # The button moves when the keyboard is hidden, so its position should be read again
-  tap automation_plugin_save 5 0.3
+  # The favourite stops are replaced with the found ones
+  wait_screen_gone 'text="(Favorites|Любими)" resource-id="[^"]*arrivals_widget_setup_header"' 10
 }
+choose_stop() { type_query "$1"; UI_HINT="$UI" tap "$SETUP_ROW" 5 0.7; }
+type_stop() { choose_stop "$1"; tap arrivals_widget_setup_save 5 0.3; }
 widget_settings() { adb shell "run-as $PKG cat shared_prefs/arrivals_widget.xml" 2>&1; }
 delete_widgets() {
   # Without -W: WidgetHost finishes in onCreate() on delete, which hangs 'am start -W' on API 24
@@ -438,11 +442,20 @@ run_widget_core() {
   adb logcat -d -s WidgetHost | grep countdown
   new_widget
   check "widget settings are opened" 'ArrivalsWidgetActivity' "$TOP"
-  SETTINGS_UI=$(screen)
-  UI_HINT="$SETTINGS_UI" tap automation_plugin_save 5 0.3
-  check "widget needs a stop" 'ArrivalsWidgetActivity' "$(top)"
+  wait_screen "$(setup_number 1287)" 15 || true
+  shot setup-favourites
+  check "setup shows the favourite stops" "$(setup_number 0012)" "$UI"
+  absent "widget needs a stop" 'arrivals_widget_setup_save'
+  type_query orlov; shot setup-search
+  check "setup finds stops by name" "$(setup_number 1288)" "$UI"
+  tap arrivals_widget_setup_clear 5 0.5
+  type_query 99999; shot setup-nothing
+  check "setup finds nothing" '99999.*arrivals_widget_setup_empty' "$UI"
+  absent "a missing stop can't be chosen" "$SETUP_ROW"
+  tap arrivals_widget_setup_clear 5 0.5
+  wait_screen "$(setup_number 6824)" 8 || true
+  check "setup shows the favourite stops again" "$(setup_number 6824)" "$UI"
   configure
-  SETTINGS_UI=""
   if [ "$NETWORK" = 1 ]; then
     wait_screen "$MINUTES_VIEW" 15 || true
   else
@@ -503,7 +516,7 @@ run_widget_core() {
   check "widget opens the arrivals" 'VirtualBoardsTime' "$TOP"
   shot widget-tapped
   delete_widgets
-  if grep -qE '(stop|data|directions)_' <<<"$(widget_settings)"; then fail "settings of a deleted widget" "$(widget_settings)"; else pass "settings of a deleted widget"; fi
+  if grep -qE '(stop|line|type|data)_' <<<"$(widget_settings)"; then fail "settings of a deleted widget" "$(widget_settings)"; else pass "settings of a deleted widget"; fi
 }
 
 run_widget_metro_dark() {
@@ -525,12 +538,12 @@ run_widget_metro_dark() {
 }
 
 # Replace the loaded arrivals with a busy stop, so the screenshots don't depend on the hour
-busy_stop() {
+busy_stop() { # [number of lines]
   # Android loads the arrivals again after a force stop, so only the process is killed
   kill_app() { adb shell "pid=\$(pidof $PKG) && kill -9 \$pid"; sleep 1; }
   kill_app
   widget_settings > "$WORK_DIR/widget.xml"
-  python3 - "$WORK_DIR/widget.xml" "$(adb shell date +%s | tr -d '\r')" <<'PY'
+  python3 - "$WORK_DIR/widget.xml" "$(adb shell date +%s | tr -d '\r')" "${1:-10}" <<'PY'
 import json, sys, time
 import xml.etree.ElementTree as xml
 from datetime import datetime
@@ -541,7 +554,7 @@ lines = [('84', 'bus', [2, 37, 72]), ('4', 'trolley', [3, 23, 42]), ('280', 'bus
          ('72', 'bus', [19, 102, 140]), ('306', 'bus', [24, 64]), ('5', 'tram', [26]), ('76', 'bus', [105, 131])]
 arrivals = [{'line': line, 'type': kind, 'direction': 'ПОСОКА', 'minutes': m, 'epochMs': (now + m * 60) * 1000,
              'time': datetime.fromtimestamp(now + m * 60, ZoneInfo('Europe/Sofia')).strftime('%H:%M')}
-            for line, kind, minutes in lines for m in minutes]
+            for line, kind, minutes in lines[:int(sys.argv[3])] for m in minutes]
 arrivals.sort(key=lambda arrival: arrival['minutes'])
 tree = xml.parse(path)
 for item in tree.getroot():
@@ -585,19 +598,48 @@ run_widget_sizes() {
     delete_widgets
   done
 
-  echo "=== Widget with directions"
+  echo "=== Widget with a single line"
   preferences true bg
   adb shell cmd uimode night no > /dev/null 2>&1
   new_widget
-  tap 'arrivals_widget_directions' 5 0.3
-  type_stop 1287
-  wait_screen "$ROW" 15 || true
-  shot widget-directions
-  check "the directions are shown if they are chosen" "$ROW" "$UI"
+  choose_stop 1287
+  tap 'text="5" resource-id="[^"]*arrivals_widget_setup_line_number"' 5 0.5; shot setup-line
+  tap arrivals_widget_setup_save 5 0.3
+  sleep 1
+  check "the chosen line is saved" 'line_[0-9]+">5<' "$(widget_settings)"
+  check "the type of the chosen line is saved" 'type_[0-9]+">trolley<' "$(widget_settings)"
+  wait_screen 'arrivals_widget_refresh' 15 || true
+  busy_stop 2
+  resize 280 233; UI=$(screen); shot widget-directions
+  check "the directions are shown if there is space" "$ROW" "$UI"
+  busy_stop
   resize 280 150; UI=$(screen)
-  absent "the directions are only for the tall widget" "$ROW"
+  absent "the directions don't take the space of the times" "$ROW"
   delete_widgets
   preferences true en
+}
+
+# Only screenshots of the settings of the widget
+run_widget_setup() {
+  local theme
+  adb shell appwidget grantbind --package probe.app --user 0
+  for theme in Light Dark; do
+    preferences true bg timeRemaining sofbusTheme$theme
+    new_widget
+    wait_screen "$(setup_number 1287)" 15 || true
+    shot setup-$theme-1-favourites
+    type_query orlov; shot setup-$theme-2-search
+    UI_HINT="$UI" tap "$SETUP_ROW" 5 0.7; shot setup-$theme-3-chosen
+    delete_widgets
+  done
+  favourites
+  preferences true bg
+  new_widget
+  wait_screen 'arrivals_widget_setup_empty' 15 || true
+  sleep 1; shot setup-Light-0-empty
+  check "setup explains what to do without favourites" 'arrivals_widget_setup_empty' "$UI"
+  delete_widgets
+  favourites 1287 0012 6824
 }
 
 run_real_launcher_widget() {
@@ -644,7 +686,6 @@ run_real_launcher_widget() {
     echo "$UI" > device-out/launcher-4.xml
     if UI_HINT="$UI" tap 'text="Add"' 2 0.5; then
       wait_top 'ArrivalsWidgetActivity' 6 || true
-      SETTINGS_UI=""
       configure
       if [ "$NETWORK" = 1 ]; then
         wait_screen "$MINUTES_VIEW" 15 || true
@@ -855,6 +896,7 @@ case "$SHARD" in
     ;;
   sizes)
     init_shard_state
+    run_widget_setup
     run_widget_sizes
     ;;
   launcher)
