@@ -9,9 +9,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
-import android.text.SpannableString;
-import android.text.style.RelativeSizeSpan;
-import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -273,13 +270,13 @@ class ArrivalsWidgetRenderer {
             laterWidth = (width - 10) / columns - 18;
             size = getTileTextSize(minutes, laterWidth);
         } else if (isTimeTile) {
-            size = width < 330 ? 27 : 32;
-            laterWidth = (width - 10) / columns - 28 - (int) (size * 2.2f);
+            size = width < 330 ? 24 : 28;
+            laterWidth = (width - 10) / columns - 28 - (int) (size * 2.6f);
         } else if (isDirection) {
-            size = isArrivalTime ? 23 : minutes > 99 ? 19 : 26;
+            size = isArrivalTime ? 20 : minutes > 99 ? 19 : 26;
             laterWidth = (width - 10) / columns - 120;
         } else {
-            size = isArrivalTime ? (isLine ? 17 : 18) : minutes > 99 ? 17 : isLine ? 21 : 20;
+            size = isArrivalTime ? 15 : minutes > 99 ? 17 : isLine ? 21 : 20;
             laterWidth = (width - 18) / columns - (isArrivalTime ? 53 : 43);
             laterLimit = 1;
         }
@@ -318,7 +315,7 @@ class ArrivalsWidgetRenderer {
         }
 
         views.setTextViewText(R.id.arrivals_widget_minutes, isArrivalTime
-                ? createTimeText(arrival.getTime()) : String.valueOf(minutes));
+                ? arrival.getTime() : String.valueOf(minutes));
         if (!isArrivalTime) {
             views.setContentDescription(R.id.arrivals_widget_minutes,
                     minutes + source.getText(R.string.app_remaining_minutes));
@@ -414,13 +411,6 @@ class ArrivalsWidgetRenderer {
     private static String getShortTime(Arrival previous, Arrival arrival) {
         boolean isClear = arrival.getEpochMs() - previous.getEpochMs() < TimeUnit.HOURS.toMillis(1);
         return isClear ? arrival.getTime().substring(2) : arrival.getTime();
-    }
-
-    private static CharSequence createTimeText(String time) {
-        SpannableString text = new SpannableString(time);
-        text.setSpan(new RelativeSizeSpan(0.68f), 0, 2, 0);
-        text.setSpan(new TypefaceSpan("sans-serif"), 0, 2, 0);
-        return text;
     }
 
     private void setPadding(RemoteViews views, int viewId, int horizontal, int vertical) {
