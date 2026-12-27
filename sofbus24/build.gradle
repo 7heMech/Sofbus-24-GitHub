@@ -11,7 +11,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "bg.znestorov.sofbus24.main"
+        applicationId "bg.znestorov.sofbus24.main.widgettest"
         minSdkVersion 24
         targetSdkVersion 36
         multiDexEnabled true
@@ -24,6 +24,16 @@ android {
             // resources. These resources are instead packaged with each base and dynamic feature APK.
             // https://stackoverflow.com/a/52733674/7794942
             enableSplit = false
+        }
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file('widget-test.p12')
+            storeType 'PKCS12'
+            storePassword 'android'
+            keyAlias 'test'
+            keyPassword 'android'
         }
     }
 

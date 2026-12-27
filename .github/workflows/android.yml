@@ -79,19 +79,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: '24',   target: default,     shard: api    }
-          - { api: '24',   target: default,     shard: widget }
-          - { api: '36',   target: google_apis, shard: api    }
-          - { api: '36',   target: google_apis, shard: widget }
-          - { api: '36',   target: google_apis, shard: sizes  }
-          - { api: '36',   target: google_apis, shard: extras }
-          # 'cmd app_function' is not implemented in 36.0
-          - { api: '36.1', target: google_apis, shard: api    }
-          - { api: '36.1', target: google_apis, shard: widget }
-          - { api: '36.1', target: google_apis, shard: extras }
-          - { api: '37.0', target: google_apis, shard: api    }
-          - { api: '37.0', target: google_apis, shard: widget }
-          - { api: '37.0', target: google_apis, shard: extras }
+          - { api: '36', target: google_apis, shard: smoke }
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

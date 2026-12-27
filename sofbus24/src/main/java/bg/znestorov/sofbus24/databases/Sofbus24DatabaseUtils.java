@@ -27,7 +27,7 @@ public class Sofbus24DatabaseUtils {
      * you)
      */
     public static final Integer DB_STATIONS_VERSION = 136;
-    private static final String DB_PATH = "//data//data//bg.znestorov.sofbus24.main//databases//";
+    private static final String DB_PATH = "//data//data//bg.znestorov.sofbus24.main.widgettest//databases//";
     private static final String DB_STATIONS_NAME = "stations.db";
     private static final String DB_STATIONS_JOURNAL_NAME = "stations.db-journal";
 
