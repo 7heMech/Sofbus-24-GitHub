@@ -389,9 +389,13 @@ def scenario_update():
                 updates(version is None)
                 network(rtt=50, mbit=4, version=version or 0)
                 start_app()
-                time.sleep(0.3)
                 since = device_time()
-                tap(place['row'])
+                # A tap is lost while the first screen is still opening. The time counts from the
+                # mark of the application, so the lost ones change nothing
+                for _ in range(10):
+                    tap(place['row'])
+                    if wait_log(since, '^tap', 1):
+                        break
                 lines = opened(since, 'VirtualBoardsTime', '^row-arrivals', 40)
                 if lines and counted:
                     add(variant, kind + ' tap-to-arrivals', ms(lines, '^tap', 'Displayed .*VirtualBoardsTime'))

@@ -82,6 +82,7 @@ jobs:
           TARGET: google_apis
           SCENARIO: ${{ matrix.scenario }}
           VARIANTS: ${{ matrix.variants }}
+          RTT: ${{ matrix.rtt }}
           APK_RUN: ${{ needs.plan.outputs.apks }}
           GH_TOKEN: ${{ github.token }}
         run: bash .github/perf/emulator.sh
