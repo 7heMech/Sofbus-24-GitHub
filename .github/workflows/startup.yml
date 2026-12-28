@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [base, libs, loading, tabs, all, r8]
+        variant: [base, same, libs, loading, tabs, all, r8]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -45,7 +45,7 @@ jobs:
       matrix:
         api: ['30', '36']
         # Compared with the current application on the same emulator, one after the other
-        variant: [libs, loading, tabs, all, r8]
+        variant: [same, libs, loading, tabs, all, r8]
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:

@@ -8,22 +8,34 @@ adb() { timeout 90 "$ADB" "$@"; }
 PKG=bg.znestorov.sofbus24.main
 DATA=/data/data/$PKG
 VARIANTS=${VARIANTS:-base libs loading tabs r8 all}
-ROUNDS=${ROUNDS:-4} STARTS=${STARTS:-5}
+ROUNDS=${ROUNDS:-6} STARTS=${STARTS:-5}
 LOG=device-out/starts.txt; : > $LOG
 
 ls -l apk/*.apk
-install_apk() { adb install -r "apk/$1.apk" > /dev/null || { sleep 3; adb install -r "apk/$1.apk"; }; }
+# Each APK is built in its own job, so sign all of them with the same key
+TOOLS=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -1)
+keytool -genkeypair -keystore key -storepass android -alias a -keyalg RSA -dname CN=test 2>/dev/null
+for variant in $VARIANTS; do
+  "$TOOLS/apksigner" sign --ks key --ks-pass pass:android "apk/$variant.apk" || exit 1
+done
+
+install_apk() {
+  adb install -r "apk/$1.apk" > /dev/null || { sleep 3; adb install -r "apk/$1.apk"; } || exit 1
+  # Is it really this one?
+  local installed=$(adb shell "md5sum \$(pm path $PKG | cut -d: -f2)" | cut -d' ' -f1)
+  [ "$installed" = "$(md5sum < "apk/$1.apk" | cut -d' ' -f1)" ] || { echo "ERROR: $1 isn't installed"; exit 1; }
+}
 start_app() { # name of the variant, or empty to skip the result
-  adb shell am force-stop $PKG; sleep 1; adb logcat -c
+  local i log since
+  adb shell am force-stop $PKG; sleep 1
+  since=$(adb shell date +%s.%N | cut -c1-14)
   adb shell am start -n $PKG/.HomeScreenSelect ${2:-} > /dev/null
-  local i log
-  for i in $(seq 1 40); do
-    log=$(adb logcat -d -v epoch -s ActivityTaskManager:I ActivityManager:I)
-    grep -q 'Displayed .*\.Sofbus24 ' <<<"$log" && break
-    grep -q 'Displayed .*\.Sofbus24:' <<<"$log" && break
-    sleep 0.5
+  for i in $(seq 1 60); do
+    log=$(adb logcat -d -v epoch -T "$since" -s ActivityTaskManager:I | grep -E 'START u0|Displayed')
+    grep -qE 'Displayed .*\.Sofbus24( |:)' <<<"$log" && break
+    sleep 0.3
   done
-  [ -n "$1" ] && { echo "### $1"; grep -E 'START u0|Displayed|Start proc' <<<"$log"; } >> $LOG
+  [ -n "$1" ] && { echo "### $1"; echo "$log"; } >> $LOG
   sleep 1
 }
 
@@ -52,7 +64,8 @@ for round in $(seq 1 $ROUNDS); do
     install_apk $variant
     start_app ""; sleep 1
     [ $round = 1 ] && adb exec-out screencap -p > device-out/$variant.png
-    for _ in $(seq 1 $STARTS); do start_app $variant; done
+    # The first round is only to warm up
+    for _ in $(seq 1 $STARTS); do start_app "$([ $round -gt 1 ] && echo $variant)"; done
   done
 done
 
@@ -72,10 +85,12 @@ for line in open(sys.argv[1], errors='replace'):
     if line.startswith('### '):
         name, start = line[4:].strip(), None
         continue
+    if not re.match(r'\s*[0-9.]+ ', line):
+        continue
     now = float(re.match(r'\s*([0-9.]+)', line).group(1))
     if 'START u0' in line and 'HomeScreenSelect' in line and start is None:
         start = now
-    elif 'Displayed' in line and '.Sofbus24' in line and start:
+    elif re.search(r'Displayed .*\.Sofbus24[ :]', line) and start:
         result.setdefault(name, []).append((now - start) * 1000)
 base = st.median(result['base'])
 for name, times in result.items():
