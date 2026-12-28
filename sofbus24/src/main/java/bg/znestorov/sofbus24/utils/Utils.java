@@ -313,11 +313,11 @@ public class Utils {
      * "outputLength" digits
      */
     public static String formatNumberOfDigits(String input, int outputLength) {
-        String formatType = String.format(Locale.getDefault(), "%%0%dd",
+        String formatType = String.format(Locale.ENGLISH, "%%0%dd",
                 outputLength);
 
         try {
-            input = String.format(formatType, Integer.parseInt(input));
+            input = String.format(Locale.ENGLISH, formatType, Integer.parseInt(input));
         } catch (Exception ignored) {
         }
 
@@ -393,7 +393,7 @@ public class Utils {
      * @param currTime  the current time in format HH:MM
      * @return the difference between the times
      */
-    public static String getTimeDifference(Activity context, String afterTime,
+    public static String getTimeDifference(Context context, String afterTime,
                                            String currTime) {
         String diff = "";
         int afterTimeMillis;
@@ -440,7 +440,7 @@ public class Utils {
      *                   after)
      * @return the difference in format ~1h 20m (normal) / 1h 20min (blind)
      */
-    private static String formatTime(Activity context, String difference) {
+    private static String formatTime(Context context, String difference) {
         String diff = "";
         String[] differenceArr = difference.split(":");
 
@@ -1085,7 +1085,7 @@ public class Utils {
      * @param context the current activity context
      * @return if there is a network connection
      */
-    public static boolean haveNetworkConnection(Activity context) {
+    public static boolean haveNetworkConnection(Context context) {
 
         boolean haveConnectedWifi = false;
         boolean haveConnectedMobile = false;
@@ -1736,7 +1736,7 @@ public class Utils {
      * @param context Context of the current activity
      * @return if the blind view activated via the preferences screen
      */
-    public static boolean isBlindMode(Activity context) {
+    public static boolean isBlindMode(Context context) {
         return PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean(Constants.PREFERENCE_KEY_BLIND_VIEW,
                         Constants.PREFERENCE_DEFAULT_VALUE_BLIND_VIEW);
@@ -1798,17 +1798,17 @@ public class Utils {
         return size;
     }
 
-    private static String getRemainingTimeSep(Activity context) {
+    private static String getRemainingTimeSep(Context context) {
         return isBlindMode(context) ? "" : "~";
     }
 
-    private static String getRemainingHoursAbbr(Activity context) {
+    private static String getRemainingHoursAbbr(Context context) {
         return isBlindMode(context)
                 ? context.getString(R.string.app_remaining_hours_blind)
                 : context.getString(R.string.app_remaining_hours);
     }
 
-    private static String getRemainingMinutesAbbr(Activity context) {
+    private static String getRemainingMinutesAbbr(Context context) {
         return isBlindMode(context)
                 ? context.getString(R.string.app_remaining_minutes_blind)
                 : context.getString(R.string.app_remaining_minutes);

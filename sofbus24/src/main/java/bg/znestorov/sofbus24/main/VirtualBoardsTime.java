@@ -81,6 +81,11 @@ public class VirtualBoardsTime extends FragmentActivity {
         startVirtualBoardsTimeFragment("");
         isVirtualBoardsStationFavourite();
 
+        // The arrivals widget opens the station without its vehicles
+        if (vbTimeStation.getVehiclesList().isEmpty()) {
+            initRefreshFragmentInformation();
+        }
+
         // Resolve the issue of the action bar overlapping on Android 16+
         EdgeToEdgeUtils.fixActionBar(context);
     }
