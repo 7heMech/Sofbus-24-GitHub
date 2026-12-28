@@ -18,11 +18,13 @@ finish() {
   adb logcat -d > "device-out/logcat-${SHARD}.txt"
   adb logcat -b all -d > "device-out/logcat-all-${SHARD}.txt"
   adb shell "ls -l /data/tombstones; cat /data/tombstones/*" > "device-out/tombstones-${SHARD}.txt" 2>&1
+  [ "$SHARD" = widget-strace ] && { mkdir -p device-out/maps; adb pull /data/local/tmp device-out/maps; pkill -f trace.sh; } > /dev/null 2>&1
   rm -rf "$WORK_DIR"
 }
 trap finish EXIT
 PKG=bg.znestorov.sofbus24.main
 API=content://$PKG.api
+AS_APP="run-as $PKG"
 SDK=""
 for _ in $(seq 1 10); do
   SDK=$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')
@@ -39,7 +41,7 @@ fail() { echo "FAIL: $1"; echo "      got: ${2:0:600}"; FAILED=$((FAILED + 1)); 
 check() { if grep -qE -- "$2" <<<"$3"; then pass "$1"; else fail "$1 (expected /$2/)" "$3"; fi; }
 stop_app() { adb shell am force-stop $PKG; }
 # The files are written as the application, while it is stopped
-write_file() { adb shell "run-as $PKG sh -c 'mkdir -p $(dirname "$1") && cat > $1'" < "$2"; }
+write_file() { adb shell "$AS_APP sh -c 'mkdir -p $(dirname "$1") && cat > $1'" < "$2"; }
 
 ensure_root() {
   if [ "$(adb shell id -u 2>/dev/null | tr -d '\r')" != "0" ]; then
@@ -78,7 +80,7 @@ for i, stop in enumerate(sys.argv[2:]):
 db.execute('PRAGMA user_version = 3')
 db.commit()
 PY
-  adb shell "run-as $PKG rm -f databases/favourites.db-journal databases/favourites.db-wal databases/favourites.db-shm"
+  adb shell "$AS_APP rm -f databases/favourites.db-journal databases/favourites.db-wal databases/favourites.db-shm"
   write_file databases/favourites.db "$WORK_DIR/favourites.db"
 }
 
@@ -199,7 +201,7 @@ type_query() {
 }
 choose_stop() { type_query "$1"; UI_HINT="$UI" tap "$SETUP_ROW" 5 0.7; }
 type_stop() { choose_stop "$1"; tap arrivals_widget_setup_save 5 0.3; }
-widget_settings() { adb shell "run-as $PKG cat shared_prefs/arrivals_widget.xml" 2>&1; }
+widget_settings() { adb shell "$AS_APP cat shared_prefs/arrivals_widget.xml" 2>&1; }
 delete_widgets() {
   # Without -W: WidgetHost finishes in onCreate() on delete, which hangs 'am start -W' on API 24
   adb shell am start -f 0x10008000 -n probe.app/.WidgetHost --ez delete true > /dev/null
@@ -230,12 +232,46 @@ fi
 
 APP_APK=$(ls apk/*.apk | grep -v '/aligned\.apk$' | head -1)
 
+# What ends the process on Android 7? The same test with one difference in each job
+ensure_root
+adb shell 'echo 1 > /proc/sys/debug/exception-trace; cat /proc/sys/debug/exception-trace'
+case "$SHARD" in
+  widget-nojit)
+    adb shell 'setprop dalvik.vm.usejit false; setprop sys.boot_completed 0; stop; start'
+    for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 1; done
+    sleep 5
+    adb shell 'wm dismiss-keyguard; getprop dalvik.vm.usejit' ;;
+  widget-nodebug)
+    APP_APK=$(ls apk/nodebug/*.apk | head -1)
+    printf 'cd /data/data/%s\nexec su $(stat -c %%u .) "$@"\n' $PKG > "$WORK_DIR/as.sh"
+    adb push "$WORK_DIR/as.sh" /data/local/tmp/as.sh
+    AS_APP="sh /data/local/tmp/as.sh" ;;
+esac
+
 install_apk() {
   timeout 25 "$ADB" install -r "$1" || { sleep 2; adb install -r "$1"; } || exit 1
 }
 
 install_apk "$APP_APK"
 install_apk "$PROBE_APK"
+adb shell "dumpsys package $PKG | grep -E 'pkgFlags|versionName'; $AS_APP id"
+case "$SHARD" in
+  widget-aot) timeout 200 "$ADB" shell cmd package compile -m speed -f $PKG ;;
+  widget-strace)
+    cat > "$WORK_DIR/trace.sh" <<TRACE
+while :; do
+  p=\$(pidof $PKG)
+  if [ -n "\$p" ]; then
+    echo "--- attached to \$p"
+    (while [ -d /proc/\$p ]; do cat /proc/\$p/maps > /data/local/tmp/maps.new && [ -s /data/local/tmp/maps.new ] && mv /data/local/tmp/maps.new /data/local/tmp/maps.\$p; sleep 1; done) &
+    strace -f -tt -e trace=none -p \$p 2>&1
+  fi
+  sleep 0.2
+done
+TRACE
+    adb push "$WORK_DIR/trace.sh" /data/local/tmp/trace.sh
+    "$ADB" shell sh /data/local/tmp/trace.sh > device-out/strace.txt 2>&1 & ;;
+esac
 adb logcat -P ''
 adb logcat -G 16M
 adb logcat -c
@@ -635,7 +671,7 @@ init_shard_state() {
 
 init_shard_state
 case "$SHARD" in
-  widget)
+  widget*)
     run_widget_first
     favourites 1287 0012 6824
     run_widget_core

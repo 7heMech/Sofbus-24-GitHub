@@ -51,7 +51,8 @@ wait_for_apk() {
     if [ -n "$found" ]; then
       log "Artifact 'apk' ready (id=$found, waited $((SECONDS - t0))s); downloading..."
       mkdir -p apk
-      gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n apk -D apk
+      # A new artifact is sometimes not found for a few seconds
+      for _ in 1 2 3 4 5; do gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n apk -D apk && break; sleep 5; done
       log "Downloaded apk: $(ls -lh apk | tail -n +2 | tr '\n' '; ')"
       return 0
     fi
@@ -91,7 +92,7 @@ log "Creating clean AVD $AVD_NAME (4 vCPUs)..."
 printf 'hw.cpu.ncore=4\n' >> "$AVD_DIR/config.ini"
 case "$SHARD" in
   # The screen is 420x800dp, so all sizes of the widget fit and the screenshots are sharp
-  widget|sizes|prefs|prefs*)
+  widget*|sizes|prefs*)
     sed -i '/^hw\.lcd\./d' "$AVD_DIR/config.ini"
     printf 'hw.lcd.width=840\nhw.lcd.height=1600\nhw.lcd.density=320\n' >> "$AVD_DIR/config.ini" ;;
 esac
