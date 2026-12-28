@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [apk_base, apk_apache_gcm, apk_all_libs, apk_imgs, apk_all]
+        variant: [apk_base, apk_all_libs, apk_all]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -76,14 +76,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - shard: stop-control
-            variants: base same
-          - shard: stop-opt
-            variants: base stop_opt
-          - shard: lists-sched
-            variants: base same lists_sched_opt
           - shard: loc-map
             variants: base same loc_map_opt
+          - shard: serial-test
+            variants: base stop_opt
+          - shard: cslist-check
+            variants: base lists_sched_opt
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:

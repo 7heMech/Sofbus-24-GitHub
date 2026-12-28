@@ -67,7 +67,14 @@ pkgs=()
 [ ! -d "$SYSIMG_DIR" ] && pkgs+=("$PKG")
 if [ "${#pkgs[@]}" -gt 0 ]; then
   log "Installing ${pkgs[*]} via sdkmanager..."
-  { yes || true; } | "$sdkmgr" --install "${pkgs[@]}" --channel=0 >/dev/null
+  for _try in 1 2 3; do
+    if { yes || true; } | "$sdkmgr" --install "${pkgs[@]}" --channel=0 >/dev/null; then
+      break
+    fi
+    log "sdkmanager attempt $_try failed, retrying..."
+    [ "$_try" -eq 3 ] && exit 1
+    sleep 5
+  done
   log "Installed ${pkgs[*]}"
 fi
 

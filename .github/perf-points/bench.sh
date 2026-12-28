@@ -94,6 +94,7 @@ install_apk() {
 setup_app_data() {
   local auto_upd="${1:-false}"
   adb shell am force-stop $PKG
+  rm -f favourites.db
   python3 - "$auto_upd" <<'PY'
 import sqlite3, sys
 auto_upd = sys.argv[1]
@@ -228,6 +229,7 @@ if [ "$SHARD" = "stop-control" ] || [ "$SHARD" = "stop-opt" ]; then
       sleep 1
     done
     # Cache tap coordinates of 'ХОТЕЛ ПЛИСКА' so we can tap immediately right after Sofbus24 opens
+    setup_app_data false
     launch_home || true
     PLISKA_XY=$(screen | grep -oE '<node [^>]*>' | grep 'text="ХОТЕЛ ПЛИСКА"' | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
     set -- $PLISKA_XY
@@ -384,6 +386,79 @@ elif [ "$SHARD" = "loc-map" ]; then
         wait_top '\.Sofbus24' 10 || exit 1
       done
       [ "$round" -gt 1 ] && adb logcat -d -s PERF:I >> "$RES_LOG"
+    done
+  done
+
+# ==============================================================================
+# SHARD: serial-test (5x CheckForUpdatesAsync blocking arrivals on SERIAL_EXECUTOR)
+# ==============================================================================
+elif [ "$SHARD" = "serial-test" ]; then
+  kill "$MOCK_PID" 2>/dev/null || true
+  python3 .github/perf-points/mock_server.py --port 18080 --config-delay 2.5 --log "device-out/serial-mock.log" &
+  MOCK_PID=$!; sleep 1
+  setup_app_data false
+  launch_home || exit 1
+  PLISKA_XY=$(screen | grep -oE '<node [^>]*>' | grep 'text="ХОТЕЛ ПЛИСКА"' | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
+  set -- $PLISKA_XY
+  PLISKA_CX=$((($1 + $3) / 2))
+  PLISKA_CY=$((($2 + $4) / 2))
+  echo "Cached PLISKA tap at ($PLISKA_CX, $PLISKA_CY)"
+  for round in 1 2 3 4 5; do
+    for v in $VARIANTS; do
+      echo "=== serial-test round=$round variant=$v ==="
+      install_apk "$v"
+      setup_app_data true
+      echo "### $v round=$round" >> "$RES_LOG"
+      adb logcat -c
+      adb shell am force-stop $PKG; sleep 0.4
+      adb shell am start -n $PKG/.HomeScreenSelect > /dev/null
+      wait_top '\.Sofbus24' 25 || { fail "serial $v r$round no Sofbus24"; continue; }
+      for _ in $(seq 1 30); do
+        adb logcat -d -s PERF:I | grep -q 'fav_load_list' && break
+        sleep 0.1
+      done
+      sleep 0.15
+      adb shell input tap "$PLISKA_CX" "$PLISKA_CY"
+      wait_top 'VirtualBoardsTime' 20 || { fail "serial $v r$round no VirtualBoardsTime"; }
+      sleep 0.5
+      adb logcat -d -s PERF:I >> "$RES_LOG"
+    done
+  done
+
+# ==============================================================================
+# SHARD: cslist-check (verify partial-page 'orl' fix + 5x ClosestStationsList scroll)
+# ==============================================================================
+elif [ "$SHARD" = "cslist-check" ]; then
+  adb emu geo fix 23.3389 42.6893 || true
+  for round in 1 2 3 4 5; do
+    for v in $VARIANTS; do
+      echo "=== cslist-check round=$round variant=$v ==="
+      install_apk "$v"
+      setup_app_data false
+      launch_home || exit 1
+      adb emu geo fix 23.3389 42.6893 || true
+      # Open nav drawer cleanly from Favourites (no keyboard open!)
+      adb shell input swipe 10 1000 700 1000 250; sleep 0.6
+      tap 'text="Най-близки спирки"|text="Closest stations"' 5 0.2 || exit 1
+      wait_top 'ClosestStationsList' 14 || { fail "cslist $v r$round"; exit 1; }
+      wait_screen 'cs_list_search' 10 || exit 1
+      echo "### $v round=$round" >> "$RES_LOG"
+      adb logcat -c
+      adb shell dumpsys gfxinfo $PKG reset > /dev/null
+      for _ in 1 2 3 4 5; do adb shell input swipe 540 1900 540 500 200; sleep 0.35; done
+      echo "### GFX_CS_SCROLL $v round=$round" >> "device-out/gfx-${SHARD}.log"
+      adb shell dumpsys gfxinfo $PKG | grep -E 'Total frames|Janky frames|percentile|Number Slow UI' >> "device-out/gfx-${SHARD}.log"
+      adb logcat -d -s PERF:I >> "$RES_LOG"
+      if [ "$round" = 1 ]; then
+        adb logcat -c
+        tap 'cs_list_search' 5 0.3
+        adb shell input text "orl"
+        sleep 1.8
+        adb shell input keyevent KEYCODE_BACK; sleep 0.3
+        adb shell input swipe 540 1900 540 400 250; sleep 0.5
+        shot "cslist-orl-bottom-${v}"
+        adb logcat -d -s PERF:I > "device-out/cslist-orl-${v}.log"
+      fi
     done
   done
 fi

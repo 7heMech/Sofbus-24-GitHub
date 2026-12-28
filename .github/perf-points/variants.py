@@ -100,7 +100,8 @@ def strip_other_unused_libs():
     edit('sofbus24/build.gradle',
          (r'[^\n]*multidex[^\n]*\n', ''),
          (r'[^\n]*multiDexEnabled[^\n]*\n', ''),
-         (r'[^\n]*com\.google\.android\.material[^\n]*\n', ''),
+         (r'[^\n]*com\.google\.android\.material[^\n]*\n',
+          "    implementation 'androidx.documentfile:documentfile:1.0.1'\n"),
          (r'[^\n]*lifecycle-process[^\n]*\n', ''))
     edit(P + 'permissions/PermissionsUtils.java',
          (r'import androidx\.lifecycle\.ProcessLifecycleOwner;\n', ''),
