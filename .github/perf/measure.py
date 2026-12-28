@@ -165,6 +165,20 @@ def report():
                 metric, variant, len(times), half, q[0], q[2], half - middle, 100 * (half / middle - 1) if middle else 0, tries[50], tries[1949]))
 
 
+def check_indexes(variant):
+    import sqlite3
+    if os.path.exists('pulled.db'):
+        os.remove('pulled.db')
+    adb('pull', DATA + '/databases/sofbus24.db', 'pulled.db')
+    db = sqlite3.connect('pulled.db')
+    count = db.execute("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name LIKE 'IDX_%'").fetchone()[0]
+    stops = db.execute('SELECT count(*) FROM SOF_STAT').fetchone()[0]
+    db.close()
+    print('INDEXES', variant, count, 'stops', stops, 'bytes', os.path.getsize('pulled.db'))
+    if count != (3 if variant == 'index' else 0) or stops < 2000:
+        sys.exit('ERROR: %s has %d indexes' % (variant, count))
+
+
 def compare(prepare, sample):
     """sample(variant, counted) is one measurement. The first round only warms up"""
     sign(variants)
@@ -181,7 +195,14 @@ def compare(prepare, sample):
         order = variants[number % len(variants):] + variants[:number % len(variants)]
         for variant in order:
             install(variant)
+            if 'index' in variants:
+                # The database stays after an install, so each application has to make its own
+                stop()
+                sh('rm -f %s/databases/sofbus24.db*' % DATA)
             start_app()
+            if 'index' in variants:
+                time.sleep(2)
+                check_indexes(variant)
             sample(variant, number > 0)
         say('round %d of %d' % (number + 1, ROUNDS))
     report()

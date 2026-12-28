@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 2
       matrix:
         variant: ${{ fromJSON(needs.plan.outputs.variants) }}
     steps:
@@ -59,7 +59,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 2
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.devices) }}
     env:

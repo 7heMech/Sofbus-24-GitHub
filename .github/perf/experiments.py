@@ -160,3 +160,14 @@ def icon(edit, P, R):
                            '        favouritesImageView.setImageResource(isFavourite ? R.drawable.ic_fav_full : R.drawable.ic_fav_empty);\n'
                            '        favouritesImageView.setContentDescription(context.getString(isFavourite ? R.string.app_remove_favourites : R.string.app_add_favourites));\n') + text[end:]
     open(path, 'w', encoding='utf-8').write(text)
+
+
+def index(edit, P, R):
+    """Three indexes in the new copy of the database"""
+    edit(P + 'databases/Sofbus24SQLite.java',
+         ('        myInput.close();\n',
+          '        myInput.close();\n\n        SQLiteDatabase indexed = SQLiteDatabase.openDatabase(outFileName, null,\n                SQLiteDatabase.NO_LOCALIZED_COLLATORS | SQLiteDatabase.OPEN_READWRITE);\n'
+          '        indexed.execSQL("CREATE INDEX IF NOT EXISTS IDX_STAT_NUMBER ON SOF_STAT (STAT_NUMBER)");\n'
+          '        indexed.execSQL("CREATE INDEX IF NOT EXISTS IDX_STAT_EXT_ID ON SOF_STAT (STAT_SKGT_EXT_ID)");\n'
+          '        indexed.execSQL("CREATE INDEX IF NOT EXISTS IDX_VEST_STAT ON SOF_VEST (FK_VEST_STAT_ID)");\n'
+          '        indexed.close();\n'))
