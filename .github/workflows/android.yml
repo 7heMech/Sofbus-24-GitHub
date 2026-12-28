@@ -79,13 +79,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: '24',   target: default,     shard: widget }
-          - { api: '24',   target: default,     shard: widget-nojit }
-          - { api: '24',   target: default,     shard: widget-nojit-2 }
-          - { api: '24',   target: default,     shard: widget-aot }
-          - { api: '24',   target: default,     shard: app-only }
-          - { api: '24',   target: default,     shard: app-only-2 }
-          - { api: '24',   target: default,     shard: app-only-nojit }
+          - { api: '25',   target: default,     shard: widget }
+          - { api: '25',   target: google_apis,     shard: widget-2 }
+          - { api: '24',   target: default,     shard: app-use }
+          - { api: '24',   target: default,     shard: app-use-2 }
+          - { api: '24',   target: default,     shard: app-use-3 }
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

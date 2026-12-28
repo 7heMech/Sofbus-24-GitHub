@@ -232,7 +232,7 @@ fi
 APP_APK=$(ls apk/*.apk | grep -v '/aligned\.apk$' | head -1)
 
 # app-only: the application of the original author without the widget
-[[ "$SHARD" = app-only* ]] && APP_APK=$(ls apk/base/*.apk | head -1)
+[[ "$SHARD" = app-* ]] && APP_APK=$(ls apk/base/*.apk | head -1)
 
 install_apk() {
   timeout 25 "$ADB" install -r "$1" || { sleep 2; adb install -r "$1"; } || exit 1
@@ -661,6 +661,36 @@ run_app_only() {
   done
 }
 
+# Usual work with the application: search for a stop, open it, leave the application, come back
+run_app_use() {
+  local i pid choices=('Time of arrival' 'Both times' 'Remaining time')
+  preferences true en
+  favourites 1287 0012 6824
+  printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <int name=\"user_choice\" value=\"0\" />\n</map>\n" > "$WORK_DIR/home.xml"
+  write_file shared_prefs/home_screen.xml "$WORK_DIR/home.xml"
+  for i in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$i; done
+  ensure_root
+  for i in $(seq 1 8); do
+    stop_app
+    adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+    wait_screen 'text="(Search|SEARCH)"' 20; shot use-$i-1-start
+    UI_HINT="$UI" tap 'text="(Search|SEARCH)"' 5 1
+    tap 'resource-id="[^"]*id/vb_search"' 5 0.5; adb shell input text orlov; sleep 1
+    wait_screen 'vb_item_station_name' 10; shot use-$i-2-search
+    UI_HINT="$UI" tap 'vb_item_station_name' 5 1
+    wait_screen 'vb_time_item' 15; shot use-$i-3-arrivals
+    pid=$(adb shell pidof $PKG | tr -d '\r')
+    adb shell input keyevent HOME; sleep 10
+    adb shell am start -W -n $PKG/.Preferences > /dev/null
+    wait_top 'Preferences' 8
+    tap 'text="Extracted information"' 5 0.5
+    tap "text=\"${choices[$((i % 3))]}\"" 5 2
+    adb shell input keyevent HOME; sleep 8
+    adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 3
+    check "round $i: the process $pid is still running" "^$pid\$" "$(adb shell pidof $PKG | tr -d '\r')"
+  done
+}
+
 init_shard_state() {
   NETWORK=0
   [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' https://www.sofiatraffic.bg/bg/get-envs)" = 200 ] && NETWORK=1
@@ -675,6 +705,9 @@ case "$SHARD" in
     run_widget_core
     run_widget_launcher_events
     run_widget_metro_dark
+    ;;
+  app-use*)
+    run_app_use
     ;;
   app-only*)
     run_app_only
