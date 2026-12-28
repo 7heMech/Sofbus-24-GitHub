@@ -1,0 +1,61 @@
+name: Perf Points APK 4eb34fc8
+on:
+  push:
+    branches: ['ci/perf-points-apk*']
+permissions:
+  contents: read
+jobs:
+  apk-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base_4eb34fc8, imgs_q90, imgs_q80, faster_start_lc, faster_start_lc_imgs_q90]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Patch & Measure Release APK on 4eb34fc8
+        run: |
+          python3 -m pip install -q Pillow
+          python3 - "${{ matrix.variant }}" <<'PY'
+          import os, re, sys
+          from PIL import Image
+          v = sys.argv[1]
+          def opt_imgs(q):
+              for d in ['drawable-mdpi', 'drawable-hdpi', 'drawable-xhdpi', 'drawable-xxhdpi', 'drawable-xxxhdpi']:
+                  src = f'sofbus24/src/main/res/{d}/bkg_home_screen_select.png'
+                  dst = f'sofbus24/src/main/res/{d}/bkg_home_screen_select.webp'
+                  Image.open(src).save(dst, 'WEBP', quality=q, method=6)
+                  os.remove(src)
+              pat = 'sofbus24/src/main/res/drawable/sofbus24_tabs_pattern.png'
+              Image.open(pat).save(pat, 'PNG', optimize=True)
+          def drop_lc():
+              p = 'sofbus24/build.gradle'
+              open(p, 'w').write(re.sub(r'[^\n]*lifecycle-process[^\n]*\n', '', open(p).read()))
+              pu = 'sofbus24/src/main/java/bg/znestorov/sofbus24/permissions/PermissionsUtils.java'
+              txt = open(pu).read()
+              txt = re.sub(r'import androidx\.lifecycle\.ProcessLifecycleOwner;\n', '', txt)
+              txt = re.sub(r'import bg\.znestorov\.sofbus24\.utils\.activity\.AppLifecycleListener;\n', '', txt)
+              txt = re.sub(r'    public static AppLifecycleListener addLifecycleObserver\(.*?\n    \}\n', '', txt, flags=re.S)
+              txt = re.sub(r'    public static void removeLifecycleObserver\(.*?\n    \}\n', '', txt, flags=re.S)
+              open(pu, 'w').write(txt)
+              os.remove('sofbus24/src/main/java/bg/znestorov/sofbus24/utils/activity/AppLifecycleListener.java')
+          if v == 'imgs_q90': opt_imgs(90)
+          elif v == 'imgs_q80': opt_imgs(80)
+          elif v == 'faster_start_lc': drop_lc()
+          elif v == 'faster_start_lc_imgs_q90': drop_lc(); opt_imgs(90)
+          PY
+          sh ./gradlew :sofbus24:assembleRelease --build-cache --parallel --console=plain
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AA=$(find "$SDK/cmdline-tools" -name apkanalyzer 2>/dev/null | sort -V | tail -1 || true)
+          REL=$(ls sofbus24/build/outputs/apk/release/*.apk | head -1)
+          REL_SZ=$(stat -c %s "$REL")
+          REL_DL=$("$AA" apk download-size "$REL" 2>/dev/null || echo 0)
+          echo "APK4_RESULT variant=${{ matrix.variant }} rel_bytes=$REL_SZ rel_dl=$REL_DL"
