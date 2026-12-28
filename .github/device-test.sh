@@ -14,7 +14,7 @@ SHARD=${SHARD:-all}
 WORK_DIR=$(mktemp -d)
 PAR_DIR="$WORK_DIR/par"
 mkdir -p "$PAR_DIR"
-trap 'adb logcat -d > "device-out/logcat-${SHARD}.txt"; adb logcat -b all -d > "device-out/logcat-all-${SHARD}.txt"; adb shell dmesg > "device-out/dmesg-${SHARD}.txt" 2>&1; rm -rf "$WORK_DIR"' EXIT
+trap 'adb logcat -d > "device-out/logcat-${SHARD}.txt"; adb logcat -b all -d > "device-out/logcat-all-${SHARD}.txt"; adb shell 'ls -l /data/tombstones; cat /data/tombstones/* | head -200' > "device-out/tombstones-${SHARD}.txt" 2>&1; adb shell dmesg > "device-out/dmesg-${SHARD}.txt" 2>&1; rm -rf "$WORK_DIR"' EXIT
 PKG=bg.znestorov.sofbus24.main
 API=content://$PKG.api
 SDK=""
@@ -230,6 +230,8 @@ install_apk() {
 
 install_apk "$APP_APK"
 install_apk "$PROBE_APK"
+adb logcat -P ''
+adb logcat -G 16M
 adb logcat -c
 
 # ==============================================================================
@@ -406,12 +408,13 @@ run_widget_prefs() {
   local i pid choices=('Time of arrival' 'Both times' 'Remaining time')
   preferences true en
   adb shell appwidget grantbind --package probe.app --user 0
-  ensure_root
-  adb shell free -m
+  [ "$SHARD" = prefs-late-root ] || ensure_root
   new_widget; type_stop 1287
   wait_screen "$MINUTES_VIEW" 15 || true
   UI_HINT="$UI" tap 'arrivals_widget_station"' 5 0.3
   wait_screen 'ORLOV MOST \(1287\)' 15
+  if [ "$SHARD" = prefs-resize ]; then resize 280 74; resize 110 74; resize 280 233; fi
+  ensure_root
   # The control: the same without a widget
   [ "$SHARD" = prefs-control ] && delete_widgets
   for i in $(seq 0 11); do
@@ -632,7 +635,7 @@ case "$SHARD" in
     run_widget_launcher_events
     run_widget_metro_dark
     ;;
-  prefs|prefs-control)
+  prefs*)
     run_widget_prefs
     ;;
   sizes)

@@ -3,7 +3,7 @@ name: Android
 
 on:
   push:
-    branches: ['ci/widget-pr']
+    branches: ['ci/widget-diag']
   workflow_dispatch:
 
 concurrency:
@@ -74,14 +74,8 @@ jobs:
       matrix:
         include:
           - { api: '24',   target: default,     shard: widget }
-          - { api: '24',   target: default,     shard: prefs  }
-          - { api: '24',   target: default,     shard: prefs-control }
-          - { api: '30',   target: default,     shard: widget }
-          - { api: '31',   target: default,     shard: widget }
-          - { api: '36',   target: google_apis, shard: widget }
-          - { api: '37.0', target: google_apis, shard: widget }
-          - { api: '36',   target: google_apis, shard: sizes  }
-          - { api: '36',   target: google_apis, shard: extras }
+          - { api: '24',   target: default,     shard: prefs-resize }
+          - { api: '24',   target: default,     shard: prefs-late-root }
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
