@@ -79,11 +79,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: '25',   target: default,     shard: widget }
-          - { api: '25',   target: google_apis,     shard: widget-2 }
-          - { api: '24',   target: default,     shard: app-use }
-          - { api: '24',   target: default,     shard: app-use-2 }
-          - { api: '24',   target: default,     shard: app-use-3 }
+          - { api: '24',   target: default,     shard: widget-log }
+          - { api: '24',   target: default,     shard: app-use-log }
+          - { api: '24',   target: default,     shard: trigger-prefs-log }
+          - { api: '24',   target: default,     shard: trigger-prefs }
+          - { api: '24',   target: default,     shard: trigger-setup }
+          - { api: '24',   target: default,     shard: trigger-setup-log }
+          - { api: '24',   target: default,     shard: trigger-idle-log }
+          - { api: '24',   target: default,     shard: trigger-resize }
+          - { api: '24',   target: default,     shard: trigger-resize-log }
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

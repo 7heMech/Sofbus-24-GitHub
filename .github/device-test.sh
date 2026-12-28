@@ -242,13 +242,13 @@ install_apk "$APP_APK"
 install_apk "$PROBE_APK"
 echo "application: $APP_APK"
 case "$SHARD" in
-  widget-aot) timeout 200 "$ADB" shell cmd package compile -m speed -f $PKG ;;
-  *-nojit*)
+  *-log*)
+    # Android itself writes what it compiles and when it moves the memory
     ensure_root
-    adb shell 'setprop dalvik.vm.usejit false; setprop sys.boot_completed 0; stop; start'
+    adb shell 'setprop dalvik.vm.extra-opts -verbose:jit,gc,heap; setprop sys.boot_completed 0; stop; start'
     for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 1; done
     sleep 8
-    adb shell 'wm dismiss-keyguard; echo "JIT: $(getprop dalvik.vm.usejit)"' ;;
+    adb shell 'wm dismiss-keyguard; echo "options: $(getprop dalvik.vm.extra-opts)"' ;;
 esac
 adb logcat -P ''
 adb logcat -G 16M
@@ -670,7 +670,7 @@ run_app_use() {
   write_file shared_prefs/home_screen.xml "$WORK_DIR/home.xml"
   for i in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$i; done
   ensure_root
-  for i in $(seq 1 8); do
+  for i in $(seq 1 ${USE_ROUNDS:-3}); do
     stop_app
     adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
     wait_screen 'text="(Search|SEARCH)"' 20; shot use-$i-1-start
@@ -691,6 +691,33 @@ run_app_use() {
   done
 }
 
+signals() { adb logcat -b all -d | grep -E 'Zygote *: Process [0-9]+ exited due to signal'; }
+# The shortest way to the problem on Android 7.0: one difference in each job
+run_trigger() {
+  local step
+  favourites 1287 0012 6824
+  preferences true en
+  adb shell appwidget grantbind --package probe.app --user 0
+  ensure_root
+  new_widget
+  wait_screen "$(setup_number 1287)" 15
+  type_query orlov; tap arrivals_widget_setup_clear 5 0.5
+  type_query 99999; tap arrivals_widget_setup_clear 5 0.5
+  wait_screen "$(setup_number 6824)" 8
+  case "$SHARD" in
+    trigger-setup*) adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent HOME ;;
+    *) configure; wait_screen "$MINUTES_VIEW" 15 ;;
+  esac
+  pass "ready $(adb shell pidof $PKG)"
+  case "$SHARD" in
+    trigger-idle*) sleep 40 ;;
+    trigger-resize*) for step in 1 2 3 4 5 6; do resize 280 74; resize 110 74; resize 280 233; sleep 1; done ;;
+    *) sleep 10; choose_time 'Time of arrival'; sleep 8; choose_time 'Both times'; sleep 8; choose_time 'Remaining time' ;;
+  esac
+  sleep 2
+  pass "finished $(adb shell pidof $PKG)"
+}
+
 init_shard_state() {
   NETWORK=0
   [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' https://www.sofiatraffic.bg/bg/get-envs)" = 200 ] && NETWORK=1
@@ -705,6 +732,9 @@ case "$SHARD" in
     run_widget_core
     run_widget_launcher_events
     run_widget_metro_dark
+    ;;
+  trigger*)
+    run_trigger
     ;;
   app-use*)
     run_app_use

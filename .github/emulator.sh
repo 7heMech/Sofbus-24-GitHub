@@ -92,7 +92,7 @@ log "Creating clean AVD $AVD_NAME (4 vCPUs)..."
 printf 'hw.cpu.ncore=4\n' >> "$AVD_DIR/config.ini"
 case "$SHARD" in
   # The screen is 420x800dp, so all sizes of the widget fit and the screenshots are sharp
-  widget*|sizes|prefs*|app-*)
+  widget*|sizes|prefs*|app-*|trigger*)
     sed -i '/^hw\.lcd\./d' "$AVD_DIR/config.ini"
     printf 'hw.lcd.width=840\nhw.lcd.height=1600\nhw.lcd.density=320\n' >> "$AVD_DIR/config.ini" ;;
 esac
