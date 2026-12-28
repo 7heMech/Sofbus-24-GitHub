@@ -43,30 +43,19 @@ wait_boot() {
   return 1
 }
 
-wait_for_apk() {
-  local t0=$SECONDS found="" concl=""
-  while :; do
-    found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=apk" \
-      --jq '.artifacts[] | select(.expired == false) | .id' 2>/dev/null | head -1 || true)
-    if [ -n "$found" ]; then
-      log "Artifact 'apk' ready (id=$found, waited $((SECONDS - t0))s); downloading..."
-      mkdir -p apk
-      # A new artifact is sometimes not found for a few seconds
-      for _ in 1 2 3 4 5; do gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n apk -D apk && break; sleep 5; done
-      log "Downloaded apk: $(ls -lh apk | tail -n +2 | tr '\n' '; ')"
-      return 0
-    fi
-    concl=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-      --jq '.jobs[] | select(.name == "build" and .status == "completed") | .conclusion' 2>/dev/null | head -1 || true)
-    if [ -n "$concl" ] && [ "$concl" != "success" ]; then
-      log "ERROR: build job completed with conclusion=$concl"
-      return 1
-    fi
-    if [ $((SECONDS - t0)) -ge 1200 ]; then
-      log "ERROR: Timed out waiting for apk artifact"
-      return 1
-    fi
-    sleep 2
+wait_for_apk() { # each variant is built in its own job
+  local t0=$SECONDS variant id
+  mkdir -p apk
+  for variant in $VARIANTS; do
+    until gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "apk-$variant" -D apk 2>/dev/null; do
+      if [ $((SECONDS - t0)) -ge 900 ]; then log "ERROR: no apk of $variant"; return 1; fi
+      if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+          --jq ".jobs[] | select(.name == \"build ($variant)\") | .conclusion" | grep -qE 'failure|cancelled'; then
+        log "ERROR: $variant can't be built"; return 1
+      fi
+      sleep 4
+    done
+    log "Downloaded $variant"
   done
 }
 

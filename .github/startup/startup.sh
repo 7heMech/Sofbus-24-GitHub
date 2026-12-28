@@ -57,8 +57,8 @@ for round in $(seq 1 $ROUNDS); do
 done
 
 # Where the time goes
-for variant in base all; do
-  [ -f apk/$variant.apk ] || continue
+for variant in $VARIANTS; do
+  [[ $VARIANTS = *all ]] || break
   install_apk $variant; start_app ""
   start_app "" "--start-profiler /data/local/tmp/$variant.trace --sampling 500"
   sleep 3; adb shell am profile stop $PKG; sleep 4

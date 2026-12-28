@@ -13,6 +13,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, libs, loading, tabs, all, r8]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -22,23 +26,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
-      - name: Build the variants
+      - name: Build
         run: |
+          python3 .github/startup/variants.py ${{ matrix.variant }}
+          sh ./gradlew :sofbus24:assembleDebug --build-cache --parallel --console=plain
           mkdir -p ci-apk
-          for variant in base libs loading tabs all r8; do
-            echo "=== $variant"
-            git checkout -q -- sofbus24; rm -rf sofbus24/build/outputs/apk
-            python3 .github/startup/variants.py $variant
-            if sh ./gradlew :sofbus24:assembleDebug --build-cache --parallel --console=plain -q; then
-              cp sofbus24/build/outputs/apk/debug/*.apk ci-apk/$variant.apk
-            else
-              echo "::warning::$variant can't be built"; [ $variant != base ] || exit 1
-            fi
-          done
-          ls -l ci-apk
+          cp sofbus24/build/outputs/apk/debug/*.apk ci-apk/${{ matrix.variant }}.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: apk
+          name: apk-${{ matrix.variant }}
           path: ci-apk
           compression-level: 0
   device:
@@ -48,6 +44,8 @@ jobs:
       fail-fast: false
       matrix:
         api: ['30', '36']
+        # Compared with the current application on the same emulator, one after the other
+        variant: [libs, loading, tabs, all, r8]
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
@@ -62,11 +60,12 @@ jobs:
           API: ${{ matrix.api }}
           TARGET: google_apis
           SHARD: startup
+          VARIANTS: base ${{ matrix.variant }}
           GH_TOKEN: ${{ github.token }}
         run: bash .github/startup/emulator.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: device-startup-${{ matrix.api }}
+          name: device-startup-${{ matrix.api }}-${{ matrix.variant }}
           path: device-out
           if-no-files-found: ignore
