@@ -56,12 +56,19 @@ def scenario_trace():
     print('FRAMES arrivals', [round(f, 1) for f in frames()])
     trace('back', lambda: (back(), time.sleep(2)))
     trace('favourite-second', favourite)
-    back()
-    time.sleep(1)
 
-    # The second tab is the search
-    swipe(900, 1500, 100, 1500, 200)
-    time.sleep(1.5)
+
+def trace_start():
+    setup('base')
+    network(rtt=50, mbit=20)
+    adb('emu', 'geo', 'fix', '23.326011', '42.696492')
+    start_app()
+    time.sleep(3)
+
+
+def scenario_trace_search():
+    trace_start()
+    tab(1, 'Търсене')
     field = find(r'resource-id="[^"]*vb_search"', 'search')[0]
     tap(field)
     sh('input text mladost')
@@ -72,8 +79,8 @@ def scenario_trace():
     trace('search-scroll', lambda: [swipe(500, 1900, 500, 700, 250) or time.sleep(0.8) for _ in range(5)])
     print('FRAMES search', [round(f, 1) for f in frames()])
 
-    swipe(900, 1500, 100, 1500, 200)
-    time.sleep(1.5)
+    sh('input keyevent 111')
+    tab(2, 'Разписание')
     shot('schedule')
     line = find(r'text="[^"]*\d+[^"]*" resource-id="[^"]*schedule', 'line')[1]
     print(line)
@@ -82,8 +89,9 @@ def scenario_trace():
     time.sleep(1)
     shot('schedule-back')
 
-    start_app()
-    time.sleep(3)
+
+def scenario_trace_map():
+    trace_start()
     button = find(r'action_closest_stations_map"', 'map')[0]
 
     def closest():
@@ -94,9 +102,16 @@ def scenario_trace():
     trace('map', closest)
     trace('map-second-press', lambda: (tap((540, 1200)), time.sleep(4)))
 
-    # A favourite is removed
-    start_app()
-    time.sleep(3)
+
+def scenario_trace_remove():
+    trace_start()
+    row = find(r'favourites_item_bar"', 'favourite')[0]
+
+    def favourite():
+        since = device_time()
+        tap(row)
+        wait_log(since, r'Displayed .*VirtualBoardsTime') or sys.exit('ERROR: no arrivals')
+        time.sleep(1)
     print('files before', sh('ls /proc/%s/fd | wc -l; ls -l /proc/%s/fd | grep -c sofbus24.db' % (pid(), pid())).split())
     tap(find(r'favourites_item_settings"', 'settings')[5])
     tap(find('text="Премахни"', 'remove')[0])
@@ -125,7 +140,7 @@ def scenario_trace():
 
 # ---- The comparisons: the variants one after the other on the same emulator
 
-ROUNDS = int(os.environ.get('ROUNDS', 9))
+ROUNDS = int(os.environ.get('ROUNDS', 8))
 samples = {}
 
 
@@ -177,7 +192,7 @@ def ms(lines, start, end, after=0):
 
 def scenario_favourite():
     """The first arrivals after the start, the next ones, and the return to the list"""
-    rtt, starts = int(os.environ.get('RTT', 50)), int(os.environ.get('STARTS', 4))
+    rtt, starts = int(os.environ.get('RTT', 50)), int(os.environ.get('STARTS', 3))
     place = {}
 
     def prepare():
@@ -213,7 +228,6 @@ def scenario_favourite():
                 start_app()
             time.sleep(1.5)
             arrivals('first', variant, counted)
-            arrivals('next', variant, counted)
             arrivals('next', variant, counted)
         shot('end-' + variant)
     compare(prepare, sample)
@@ -259,8 +273,7 @@ def scenario_lists():
             scroll(variant, counted, 'arrivals')
             back()
             time.sleep(1.2)
-            swipe(900, 1500, 100, 1500, 200)
-            time.sleep(1.2)
+            tab(1, 'Търсене')
             if 'field' not in place:
                 place['field'] = find(r'resource-id="[^"]*vb_search"', 'search')[0]
             tap(place['field'])

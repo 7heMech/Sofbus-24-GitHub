@@ -230,3 +230,14 @@ def setup(variant, stops=('1287', '0012', '6824', '1288', '2327', '0764', '0001'
     time.sleep(5)
     find(r'favourites_item_bar"', 'favourites')
     shot('home')
+
+
+def tab(number, title):
+    """Opens one of the three tabs of the home screen and checks its title"""
+    for _ in range(4):
+        tap((180 + 360 * number, 252))
+        time.sleep(1.2)
+        if nodes(screen(), 'text="%s"[^>]*action_bar_subtitle' % title):
+            return
+    shot('missing-tab-%d' % number)
+    sys.exit('ERROR: the tab %s is not opened' % title)
