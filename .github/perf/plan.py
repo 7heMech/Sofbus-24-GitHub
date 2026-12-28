@@ -3,12 +3,12 @@ import json
 DEVICES = [{'api': api, 'scenario': scenario, 'variants': variants} for api, scenario, variants in (
     ('36', 'favourite', 'base same tap_keepalive_dbsafe'),
     ('30', 'favourite', 'base same tap_keepalive_dbsafe'),
-    ('36', 'trace_search', 'base'),
-    ('36', 'trace_map', 'base'),
-    ('36', 'trace_remove', 'base'),
-    ('30', 'trace_search', 'base'),
-    ('30', 'trace_map', 'base'),
-    ('30', 'trace_remove', 'base'),
+    ('36', 'map_inside', 'base same mapnow_marker'),
+    ('36', 'map_outside', 'base same mapnow_marker'),
+    ('36', 'lists', 'base same dbsafe_images'),
+    ('36', 'update', 'base same queue'),
+    ('30', 'lists', 'base same dbsafe_images'),
+    ('30', 'map_outside', 'base same mapnow_marker'),
 )]
 print('variants=' + json.dumps(sorted({v for d in DEVICES for v in d['variants'].split()})))
 print('devices=' + json.dumps(DEVICES))

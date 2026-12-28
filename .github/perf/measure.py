@@ -260,6 +260,7 @@ def scenario_lists():
             add(variant, metric + ' frame-median', statistics.median(work))
             add(variant, metric + ' frame-95%', sorted(work)[int(len(work) * 0.95)])
             add(variant, metric + ' frames>16ms %', 100 * sum(f > 16.7 for f in work) / len(work))
+            add(variant, metric + ' first-rows', sum(rows[:12]))
 
     def sample(variant, counted):
         for i in range(3):
@@ -277,8 +278,11 @@ def scenario_lists():
             if 'field' not in place:
                 place['field'] = find(r'resource-id="[^"]*vb_search"', 'search')[0]
             tap(place['field'])
+            sh('input text mladost')
+            time.sleep(0.3)
             since = device_time()
-            sh('input text mladost; input keyevent 66')
+            # The magnifier at the beginning of the field
+            tap((72, place['field'][1]))
             wait_log(since, '^row-search') or shot('missing-found') or sys.exit('ERROR: nothing is found')
             time.sleep(1.5)
             scroll(variant, counted, 'search')
@@ -287,10 +291,17 @@ def scenario_lists():
 
 
 
-def scenario_map():
+def scenario_map_outside():
+    compare_map(['outside'])
+
+
+def scenario_map_inside():
+    compare_map(['inside'])
+
+
+def compare_map(kinds):
     """From the button to the map with the closest stops. With a signal of the satellites, and
     inside a building with only the position of the network"""
-    kinds = os.environ.get('POSITION', 'outside inside').split()
     place = {}
 
     def outside():

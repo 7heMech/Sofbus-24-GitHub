@@ -50,8 +50,10 @@ def md5(path):
 def install(variant):
     path = 'apk/%s.apk' % variant
     for _ in range(3):
-        if 'Success' in adb('install', '-r', path):
+        answer = adb('install', '-r', path)
+        if 'Success' in answer:
             break
+        say('install of', variant, 'failed:', answer.strip()[-400:])
         time.sleep(3)
     # Is it really this one?
     installed = sh('md5sum $(pm path %s | cut -d: -f2)' % PKG).split(' ')[0].strip()
@@ -209,7 +211,8 @@ def start_app():
     time.sleep(0.7)
     since = device_time()
     sh('am start -n %s/.HomeScreenSelect' % PKG)
-    if not wait_log(since, r'Displayed .*\.Sofbus24[ :]', 40):
+    # The system doesn't always write that the screen is displayed, but its rows are always there
+    if not wait_log(since, '^row-favourites', 40):
         shot('missing-home')
         sys.exit('ERROR: the application is not opened')
     return since

@@ -78,7 +78,7 @@ fi
 
 log "Creating clean AVD $AVD_NAME (4 vCPUs)..."
 { echo no || true; } | "$avdmgr" create avd --force -n "$AVD_NAME" --package "$PKG" >/dev/null
-printf 'hw.cpu.ncore=4\n' >> "$AVD_DIR/config.ini"
+printf 'hw.cpu.ncore=4\ndisk.dataPartition.size=6G\n' >> "$AVD_DIR/config.ini"
 # The screen of a usual phone
 sed -i '/^hw\.lcd\./d' "$AVD_DIR/config.ini"
 printf 'hw.lcd.width=1080\nhw.lcd.height=2340\nhw.lcd.density=420\n' >> "$AVD_DIR/config.ini"
