@@ -1,0 +1,106 @@
+# Temporary: used to build and compare branches on the fork. Drop before a PR.
+name: Android
+
+on:
+  push:
+    branches: ['ci/widget-pr']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Build app, unit tests, and probe
+        run: |
+          compile_probe() {
+            set -euo pipefail
+            SDK_DIR=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+            TOOLS=$(ls -d "$SDK_DIR"/build-tools/* | sort -V | tail -1)
+            JAR=$(ls -d "$SDK_DIR"/platforms/android-36*/android.jar | sort -V | tail -1)
+            mkdir -p probe-out/classes
+            javac -Xlint:none -nowarn -source 8 -target 8 -cp "$JAR" -d probe-out/classes .github/probe/*.java
+            "$TOOLS/d8" --min-api 24 --lib "$JAR" --output probe-out $(find probe-out/classes -name '*.class')
+            "$TOOLS/aapt2" link -o probe-out/probe.apk -I "$JAR" --manifest .github/probe/AndroidManifest.xml
+            (cd probe-out && zip -q probe.apk classes.dex)
+            keytool -genkeypair -keystore probe-out/key -storepass android -alias a -keyalg RSA -dname CN=probe 2>/dev/null
+            "$TOOLS/zipalign" -f 4 probe-out/probe.apk probe-out/aligned.apk
+            "$TOOLS/apksigner" sign --ks probe-out/key --ks-pass pass:android probe-out/aligned.apk
+          }
+          PROBE_PID=""
+          if ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/platforms/android-36*/android.jar >/dev/null 2>&1; then
+            compile_probe &
+            PROBE_PID=$!
+          fi
+          sh ./gradlew :sofbus24:assembleDebug \
+            --build-cache --parallel --console=plain --stacktrace
+          if [ -n "$PROBE_PID" ]; then
+            wait "$PROBE_PID"
+          else
+            compile_probe
+          fi
+          mkdir -p ci-apk
+          cp sofbus24/build/outputs/apk/debug/*.apk probe-out/aligned.apk ci-apk/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: ci-apk/*.apk
+          compression-level: 0
+
+  device:
+    # Starts in parallel with build; downloads the apk artifact while the emulator installs and boots.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: '24',   target: default,     shard: widget }
+          - { api: '24',   target: default,     shard: prefs  }
+          - { api: '24',   target: default,     shard: prefs-control }
+          - { api: '30',   target: default,     shard: widget }
+          - { api: '31',   target: default,     shard: widget }
+          - { api: '36',   target: google_apis, shard: widget }
+          - { api: '37.0', target: google_apis, shard: widget }
+          - { api: '36',   target: google_apis, shard: sizes  }
+          - { api: '36',   target: google_apis, shard: extras }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # The emulators are not cached: that takes 6 GB per branch from the limit of 10 GB for the
+      # repository, so the Gradle cache is evicted, and it saves only 15-30 seconds.
+      - name: Device checks
+        env:
+          API: ${{ matrix.api }}
+          TARGET: ${{ matrix.target }}
+          SHARD: ${{ matrix.shard }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-api${{ matrix.api }}-${{ matrix.shard }}
+          path: device-out
+          if-no-files-found: ignore
