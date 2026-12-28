@@ -169,8 +169,9 @@ def compare(prepare, sample):
     """sample(variant, counted) is one measurement. The first round only warms up"""
     sign(variants)
     # Different applications, or the comparison means nothing
-    files = {variant: md5('apk/%s.apk' % variant) for variant in variants}
-    if len(set(files.values())) != len(variants) or 'base' not in files:
+    # (only the control "same" has to be the same)
+    files = {variant: md5('apk/%s.apk' % variant) for variant in variants if variant != 'same'}
+    if len(set(files.values())) != len(files) or 'base' not in files:
         sys.exit('ERROR: the applications are the same: %s' % files)
     print('APPLICATIONS', files)
     setup('base')

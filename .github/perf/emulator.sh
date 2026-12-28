@@ -47,7 +47,7 @@ wait_for_apk() { # each variant is built in its own job
   local t0=$SECONDS variant id
   mkdir -p apk
   for variant in $VARIANTS; do
-    until gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "apk-$variant" -D apk 2>/dev/null; do
+    until gh run download "${APK_RUN:-$GITHUB_RUN_ID}" -R "$GITHUB_REPOSITORY" -n "apk-$variant" -D apk 2>/dev/null; do
       if [ $((SECONDS - t0)) -ge 900 ]; then log "ERROR: no apk of $variant"; return 1; fi
       if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
           --jq ".jobs[] | select(.name == \"build ($variant)\") | .conclusion" | grep -qE 'failure|cancelled'; then

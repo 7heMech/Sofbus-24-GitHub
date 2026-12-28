@@ -15,12 +15,15 @@ jobs:
     outputs:
       variants: ${{ steps.plan.outputs.variants }}
       devices: ${{ steps.plan.outputs.devices }}
+      apks: ${{ steps.plan.outputs.apks }}
     steps:
       - uses: actions/checkout@v4
       - id: plan
         run: python3 .github/perf/plan.py >> "$GITHUB_OUTPUT"
   build:
     needs: plan
+    # The applications of an earlier run can be used again
+    if: needs.plan.outputs.apks == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -50,6 +53,7 @@ jobs:
           compression-level: 0
   device:
     needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     name: device (${{ matrix.api }}, ${{ matrix.scenario }}, ${{ matrix.variants }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -78,6 +82,7 @@ jobs:
           TARGET: google_apis
           SCENARIO: ${{ matrix.scenario }}
           VARIANTS: ${{ matrix.variants }}
+          APK_RUN: ${{ needs.plan.outputs.apks }}
           GH_TOKEN: ${{ github.token }}
         run: bash .github/perf/emulator.sh
       - uses: actions/upload-artifact@v4
