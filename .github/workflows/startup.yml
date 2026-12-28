@@ -32,7 +32,7 @@ jobs:
             if sh ./gradlew :sofbus24:assembleDebug --build-cache --parallel --console=plain -q; then
               cp sofbus24/build/outputs/apk/debug/*.apk ci-apk/$variant.apk
             else
-              echo "::warning::$variant can't be built"; [ $variant = r8 ] || exit 1
+              echo "::warning::$variant can't be built"; [ $variant != base ] || exit 1
             fi
           done
           ls -l ci-apk

@@ -21,9 +21,8 @@ edit('sofbus24/build.gradle', (r'    buildTypes \{', '    buildTypes {\n        
 
 if 'libs' in parts:
     edit('sofbus24/build.gradle',
-         (r'[^\n]*coreLibraryDesugaring[^\n]*\n', ''), (r'[^\n]*multidex[^\n]*\n', ''), (r'[^\n]*multiDexEnabled[^\n]*\n', ''),
+         (r'[^\n]*multidex[^\n]*\n', ''), (r'[^\n]*multiDexEnabled[^\n]*\n', ''),
          (r'[^\n]*com\.google\.android\.material[^\n]*\n', ''), (r'[^\n]*lifecycle-process[^\n]*\n', ''))
-    edit(P + 'navigation/NavDrawerArrayAdapter.java', (r'= List\.of\(', '= java.util.Arrays.asList('))
     edit(P + 'permissions/PermissionsUtils.java',
          (r'import androidx\.lifecycle\.ProcessLifecycleOwner;', ''), (r'import bg\.znestorov\.sofbus24\.utils\.activity\.AppLifecycleListener;', ''),
          (r'    public static AppLifecycleListener addLifecycleObserver\(.*?\n    \}\n', ''),
