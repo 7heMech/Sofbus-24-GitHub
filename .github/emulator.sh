@@ -25,11 +25,11 @@ log() { printf '[emu %3ds] %s\n' "$SECONDS" "$*"; }
 
 wait_boot() {
   local deadline=$((SECONDS + 240))
-  "$ADB" wait-for-device
+  "$ADB" wait-for-device || true
   while [ "$SECONDS" -lt "$deadline" ]; do
     local boot anim
-    boot=$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
-    anim=$("$ADB" shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')
+    boot=$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+    anim=$("$ADB" shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r' || true)
     if [ "$boot" = "1" ] && { [ "$anim" = "stopped" ] || [ -z "$anim" ]; }; then
       if "$ADB" shell pm path android >/dev/null 2>&1; then
         log "Boot completed (boot=$boot anim=${anim:-none})"
@@ -92,7 +92,7 @@ log "Creating clean AVD $AVD_NAME (4 vCPUs)..."
 printf 'hw.cpu.ncore=4\n' >> "$AVD_DIR/config.ini"
 case "$SHARD" in
   # The screen is 420x800dp, so all sizes of the widget fit and the screenshots are sharp
-  widget*|sizes|prefs*)
+  widget*|sizes|prefs*|app-only*)
     sed -i '/^hw\.lcd\./d' "$AVD_DIR/config.ini"
     printf 'hw.lcd.width=840\nhw.lcd.height=1600\nhw.lcd.density=320\n' >> "$AVD_DIR/config.ini" ;;
 esac

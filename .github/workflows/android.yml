@@ -57,13 +57,12 @@ jobs:
           fi
           mkdir -p ci-apk
           cp sofbus24/build/outputs/apk/debug/*.apk probe-out/aligned.apk ci-apk/
-          # The same application, but not debuggable as in Google Play
-          sed -i 's/^    buildTypes {/    buildTypes {\n        debug {\n            debuggable false\n        }/' sofbus24/build.gradle
-          git diff --stat
-          rm -rf sofbus24/build/outputs/apk
-          sh ./gradlew :sofbus24:assembleDebug --build-cache --parallel --console=plain --stacktrace
-          mkdir -p ci-apk/nodebug
-          cp sofbus24/build/outputs/apk/debug/*.apk ci-apk/nodebug/
+          # The application of the original author, without the widget
+          git fetch -q --depth 1 origin 602d9a07f26489c7d7fc098c9ea7d609f35aac26
+          git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
+          (cd "$RUNNER_TEMP/base" && sh ./gradlew :sofbus24:assembleDebug --build-cache --parallel --console=plain --stacktrace)
+          mkdir -p ci-apk/base
+          cp "$RUNNER_TEMP"/base/sofbus24/build/outputs/apk/debug/*.apk ci-apk/base/
       - uses: actions/upload-artifact@v4
         with:
           name: apk
@@ -81,10 +80,12 @@ jobs:
       matrix:
         include:
           - { api: '24',   target: default,     shard: widget }
-          - { api: '24',   target: default,     shard: widget-strace }
           - { api: '24',   target: default,     shard: widget-nojit }
+          - { api: '24',   target: default,     shard: widget-nojit-2 }
           - { api: '24',   target: default,     shard: widget-aot }
-          - { api: '24',   target: default,     shard: widget-nodebug }
+          - { api: '24',   target: default,     shard: app-only }
+          - { api: '24',   target: default,     shard: app-only-2 }
+          - { api: '24',   target: default,     shard: app-only-nojit }
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

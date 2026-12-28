@@ -18,7 +18,6 @@ finish() {
   adb logcat -d > "device-out/logcat-${SHARD}.txt"
   adb logcat -b all -d > "device-out/logcat-all-${SHARD}.txt"
   adb shell "ls -l /data/tombstones; cat /data/tombstones/*" > "device-out/tombstones-${SHARD}.txt" 2>&1
-  [ "$SHARD" = widget-strace ] && { mkdir -p device-out/maps; adb pull /data/local/tmp device-out/maps; pkill -f trace.sh; } > /dev/null 2>&1
   rm -rf "$WORK_DIR"
 }
 trap finish EXIT
@@ -232,21 +231,8 @@ fi
 
 APP_APK=$(ls apk/*.apk | grep -v '/aligned\.apk$' | head -1)
 
-# What ends the process on Android 7? The same test with one difference in each job
-ensure_root
-adb shell 'echo 1 > /proc/sys/debug/exception-trace; cat /proc/sys/debug/exception-trace'
-case "$SHARD" in
-  widget-nojit)
-    adb shell 'setprop dalvik.vm.usejit false; setprop sys.boot_completed 0; stop; start'
-    for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 1; done
-    sleep 5
-    adb shell 'wm dismiss-keyguard; getprop dalvik.vm.usejit' ;;
-  widget-nodebug)
-    APP_APK=$(ls apk/nodebug/*.apk | head -1)
-    printf 'cd /data/data/%s\nexec su $(stat -c %%u .) "$@"\n' $PKG > "$WORK_DIR/as.sh"
-    adb push "$WORK_DIR/as.sh" /data/local/tmp/as.sh
-    AS_APP="sh /data/local/tmp/as.sh" ;;
-esac
+# app-only: the application of the original author without the widget
+[[ "$SHARD" = app-only* ]] && APP_APK=$(ls apk/base/*.apk | head -1)
 
 install_apk() {
   timeout 25 "$ADB" install -r "$1" || { sleep 2; adb install -r "$1"; } || exit 1
@@ -254,23 +240,15 @@ install_apk() {
 
 install_apk "$APP_APK"
 install_apk "$PROBE_APK"
-adb shell "dumpsys package $PKG | grep -E 'pkgFlags|versionName'; $AS_APP id"
+echo "application: $APP_APK"
 case "$SHARD" in
   widget-aot) timeout 200 "$ADB" shell cmd package compile -m speed -f $PKG ;;
-  widget-strace)
-    cat > "$WORK_DIR/trace.sh" <<TRACE
-while :; do
-  p=\$(pidof $PKG)
-  if [ -n "\$p" ]; then
-    echo "--- attached to \$p"
-    (while [ -d /proc/\$p ]; do cat /proc/\$p/maps > /data/local/tmp/maps.new && [ -s /data/local/tmp/maps.new ] && mv /data/local/tmp/maps.new /data/local/tmp/maps.\$p; sleep 1; done) &
-    strace -f -tt -e trace=none -p \$p 2>&1
-  fi
-  sleep 0.2
-done
-TRACE
-    adb push "$WORK_DIR/trace.sh" /data/local/tmp/trace.sh
-    "$ADB" shell sh /data/local/tmp/trace.sh > device-out/strace.txt 2>&1 & ;;
+  *-nojit*)
+    ensure_root
+    adb shell 'setprop dalvik.vm.usejit false; setprop sys.boot_completed 0; stop; start'
+    for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 1; done
+    sleep 8
+    adb shell 'wm dismiss-keyguard; echo "JIT: $(getprop dalvik.vm.usejit)"' ;;
 esac
 adb logcat -P ''
 adb logcat -G 16M
@@ -663,6 +641,26 @@ run_real_launcher_widget() {
   preferences false en
 }
 
+# Change the settings, leave the application for a while (Android moves its memory after 5 seconds
+# in the background) and open it again
+run_app_only() {
+  local i pid choices=('Time of arrival' 'Both times' 'Remaining time')
+  preferences true en
+  ensure_root
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8
+  shot app-start
+  for i in $(seq 1 15); do
+    adb shell am start -W -n $PKG/.Preferences > /dev/null
+    wait_top 'Preferences' 8
+    pid=$(adb shell pidof $PKG | tr -d '\r')
+    tap 'text="Extracted information"' 5 0.5
+    tap "text=\"${choices[$((i % 3))]}\"" 5 1
+    check "round $i: the process $pid is still running" "^$pid\$" "$(adb shell pidof $PKG | tr -d '\r')"
+    adb shell input keyevent HOME
+    sleep 12
+  done
+}
+
 init_shard_state() {
   NETWORK=0
   [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' https://www.sofiatraffic.bg/bg/get-envs)" = 200 ] && NETWORK=1
@@ -677,6 +675,9 @@ case "$SHARD" in
     run_widget_core
     run_widget_launcher_events
     run_widget_metro_dark
+    ;;
+  app-only*)
+    run_app_only
     ;;
   prefs*)
     run_widget_prefs
@@ -694,5 +695,8 @@ esac
 
 CRASHES=$(adb logcat -d | grep -A12 'FATAL EXCEPTION' | grep -A12 "Process: $PKG")
 [ -z "$CRASHES" ] && pass "no crashes" || fail "no crashes" "$CRASHES"
+echo "PASS/FAIL below: ended processes"
+SIGNALS=$(adb logcat -b all -d | grep -E 'Zygote *: Process [0-9]+ exited due to signal \((11|6|7|4)\)')
+[ -z "$SIGNALS" ] && pass "no native crashes" || fail "no native crashes" "$SIGNALS"
 echo "failed: $FAILED"
 exit $((FAILED > 0))
