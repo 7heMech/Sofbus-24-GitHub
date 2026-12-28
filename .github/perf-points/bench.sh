@@ -76,6 +76,31 @@ tap_home_tab() {
   sleep 0.6
 }
 
+open_drawer() {
+  # Tap ActionBar home/hamburger button (immune to Android 16 edge-back gesture)
+  local attempt ui xy
+  for attempt in 1 2 3; do
+    ui=$(screen)
+    if grep -qE 'Най-близки спирки|Closest stations' <<<"$ui"; then
+      return 0
+    fi
+    xy=$(grep -oE '<node [^>]*>' <<<"$ui" | grep -E 'resource-id="android:id/home"|resource-id="android:id/up"' | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
+    if [ -n "$xy" ]; then
+      set -- $xy
+      adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+    else
+      xy=$(grep -oE '<node [^>]*>' <<<"$ui" | grep -E 'text="Софбус 24"|text="Sofbus 24"' | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
+      if [ -n "$xy" ]; then
+        set -- $xy
+        adb shell input tap $(( $1 > 40 ? $1 - 45 : 40 )) $(( ($2 + $4) / 2 ))
+      fi
+    fi
+    sleep 0.6
+    wait_screen 'Най-близки спирки|Closest stations' 4 && return 0
+  done
+  return 1
+}
+
 # Sign all APKs with a single key and verify md5sum after EVERY install
 TOOLS=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -1)
 keytool -genkeypair -keystore key -storepass android -alias a -keyalg RSA -dname CN=test 2>/dev/null
@@ -377,7 +402,7 @@ elif [ "$SHARD" = "loc-map" ]; then
         wait_top '\.Sofbus24' 10 || exit 1
 
         # 3. ClosestStationsList from nav drawer
-        adb shell input swipe 10 1000 700 1000 220; sleep 0.5
+        open_drawer || { fail "drawer $v r$round i$iter"; exit 1; }
         tap 'text="Най-близки спирки"|text="Closest stations"' 5 0.1 || exit 1
         wait_top 'ClosestStationsList' 14 || { fail "CSList $v r$round i$iter"; exit 1; }
         sleep 0.4
@@ -417,8 +442,12 @@ elif [ "$SHARD" = "serial-test" ]; then
         adb logcat -d -s PERF:I | grep -q 'fav_load_list' && break
         sleep 0.1
       done
-      sleep 0.15
+      sleep 0.8
       adb shell input tap "$PLISKA_CX" "$PLISKA_CY"
+      sleep 0.3
+      if ! adb logcat -d -s PERF:I | grep -q 'fav_bar_to_choose'; then
+        tap 'text="ХОТЕЛ ПЛИСКА"' 3 0.1 || true
+      fi
       wait_top 'VirtualBoardsTime' 20 || { fail "serial $v r$round no VirtualBoardsTime"; }
       sleep 0.5
       adb logcat -d -s PERF:I >> "$RES_LOG"
@@ -437,8 +466,8 @@ elif [ "$SHARD" = "cslist-check" ]; then
       setup_app_data false
       launch_home || exit 1
       adb emu geo fix 23.3389 42.6893 || true
-      # Open nav drawer cleanly from Favourites (no keyboard open!)
-      adb shell input swipe 10 1000 700 1000 250; sleep 0.6
+      # Open nav drawer via ActionBar home button (immune to Android 16 back gesture)
+      open_drawer || { fail "drawer $v r$round"; exit 1; }
       tap 'text="Най-близки спирки"|text="Closest stations"' 5 0.2 || exit 1
       wait_top 'ClosestStationsList' 14 || { fail "cslist $v r$round"; exit 1; }
       wait_screen 'cs_list_search' 10 || exit 1
