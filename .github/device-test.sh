@@ -14,7 +14,13 @@ SHARD=${SHARD:-all}
 WORK_DIR=$(mktemp -d)
 PAR_DIR="$WORK_DIR/par"
 mkdir -p "$PAR_DIR"
-trap 'adb logcat -d > "device-out/logcat-${SHARD}.txt"; adb logcat -b all -d > "device-out/logcat-all-${SHARD}.txt"; adb shell 'ls -l /data/tombstones; cat /data/tombstones/* | head -200' > "device-out/tombstones-${SHARD}.txt" 2>&1; adb shell dmesg > "device-out/dmesg-${SHARD}.txt" 2>&1; rm -rf "$WORK_DIR"' EXIT
+finish() {
+  adb logcat -d > "device-out/logcat-${SHARD}.txt"
+  adb logcat -b all -d > "device-out/logcat-all-${SHARD}.txt"
+  adb shell "ls -l /data/tombstones; cat /data/tombstones/*" > "device-out/tombstones-${SHARD}.txt" 2>&1
+  rm -rf "$WORK_DIR"
+}
+trap finish EXIT
 PKG=bg.znestorov.sofbus24.main
 API=content://$PKG.api
 SDK=""
@@ -405,6 +411,7 @@ run_widget_launcher_events() {
 
 # Does the process of the application survive when a setting is changed?
 run_widget_prefs() {
+  [ "$SHARD" = prefs-favourites ] && { run_widget_first; favourites 1287 0012 6824; }
   local i pid choices=('Time of arrival' 'Both times' 'Remaining time')
   preferences true en
   adb shell appwidget grantbind --package probe.app --user 0
