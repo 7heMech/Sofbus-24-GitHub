@@ -59,7 +59,7 @@ def scenario_trace():
 
 
 def trace_start():
-    setup('base')
+    setup(variants[0])
     network(rtt=50, mbit=20)
     adb('emu', 'geo', 'fix', '23.326011', '42.696492')
     start_app()
@@ -167,6 +167,12 @@ def report():
 
 def compare(prepare, sample):
     """sample(variant, counted) is one measurement. The first round only warms up"""
+    sign(variants)
+    # Different applications, or the comparison means nothing
+    files = {variant: md5('apk/%s.apk' % variant) for variant in variants}
+    if len(set(files.values())) != len(variants) or 'base' not in files:
+        sys.exit('ERROR: the applications are the same: %s' % files)
+    print('APPLICATIONS', files)
     setup('base')
     prepare()
     for number in range(ROUNDS):
@@ -178,6 +184,19 @@ def compare(prepare, sample):
             sample(variant, number > 0)
         say('round %d of %d' % (number + 1, ROUNDS))
     report()
+
+
+def opened(since, screen, mark, seconds=20):
+    """Waits for a screen. Without its line in the log there is nothing to measure"""
+    lines = wait_log(since, mark, seconds) and wait_log(since, 'Displayed .*' + screen, 5)
+    if lines:
+        return lines
+    if not first(log(since), mark):
+        shot('missing-' + screen)
+        print(log(since))
+        sys.exit('ERROR: %s is not opened' % screen)
+    say('SKIPPED: %s is opened, but the system has not written when' % screen)
+    return None
 
 
 def ms(lines, start, end, after=0):
@@ -202,11 +221,8 @@ def scenario_favourite():
     def arrivals(kind, variant, counted):
         since = device_time()
         tap(place['row'])
-        lines = wait_log(since, r'Displayed .*VirtualBoardsTime')
-        if not lines:
-            shot('missing-arrivals')
-            sys.exit('ERROR: no arrivals')
-        if counted:
+        lines = opened(since, 'VirtualBoardsTime', '^row-arrivals')
+        if lines and counted:
             add(variant, kind + ' tap-to-arrivals', ms(lines, '^tap', 'Displayed .*VirtualBoardsTime'))
             add(variant, kind + ' request', ms(lines, '^request', '^answer'))
             add(variant, kind + ' read-answer', ms(lines, '^answer', '^parsed'))
@@ -260,7 +276,6 @@ def scenario_lists():
             add(variant, metric + ' frame-median', statistics.median(work))
             add(variant, metric + ' frame-95%', sorted(work)[int(len(work) * 0.95)])
             add(variant, metric + ' frames>16ms %', 100 * sum(f > 16.7 for f in work) / len(work))
-            add(variant, metric + ' first-rows', sum(rows[:12]))
 
     def sample(variant, counted):
         for i in range(3):
@@ -269,8 +284,8 @@ def scenario_lists():
             time.sleep(1.5)
             since = device_time()
             tap(place['row'])
-            wait_log(since, r'Displayed .*VirtualBoardsTime') or sys.exit('ERROR: no arrivals')
-            time.sleep(1.5)
+            wait_log(since, '^row-arrivals') or sys.exit('ERROR: no arrivals')
+            time.sleep(2)
             scroll(variant, counted, 'arrivals')
             back()
             time.sleep(1.2)
@@ -285,6 +300,11 @@ def scenario_lists():
             tap((72, place['field'][1]))
             wait_log(since, '^row-search') or shot('missing-found') or sys.exit('ERROR: nothing is found')
             time.sleep(1.5)
+            lines = log(since)
+            if sum(text == 'retrieve' for _, text in lines) != 1:
+                sys.exit('ERROR: not one search: %s' % lines)
+            if counted:
+                add(variant, 'search first-screen', sum(values(lines, 'row-search')))
             scroll(variant, counted, 'search')
         shot('end-' + variant)
     compare(prepare, sample)
@@ -341,7 +361,8 @@ def compare_map(kinds):
                     print(log(since))
                     sys.exit('ERROR: no stops on the map')
                 if counted:
-                    add(variant, kind + ' tap-to-map', ms(lines, '^map-tap', 'Displayed .*ClosestStationsMap'))
+                    if first(lines, 'Displayed .*ClosestStationsMap'):
+                        add(variant, kind + ' tap-to-map', ms(lines, '^map-tap', 'Displayed .*ClosestStationsMap'))
                     stops = [at for at, text in lines if text.startswith('map-stops')]
                     add(variant, kind + ' tap-to-stops', (stops[1] - first(lines, '^map-tap')) * 1000)
                     add(variant, kind + ' stops main-thread', values(lines, 'map-stops')[1])
@@ -370,12 +391,8 @@ def scenario_update():
                 time.sleep(0.3)
                 since = device_time()
                 tap(place['row'])
-                lines = wait_log(since, r'Displayed .*VirtualBoardsTime', 40)
-                if not lines:
-                    shot('missing-arrivals')
-                    print(log(since))
-                    sys.exit('ERROR: no arrivals')
-                if counted:
+                lines = opened(since, 'VirtualBoardsTime', '^row-arrivals', 40)
+                if lines and counted:
                     add(variant, kind + ' tap-to-arrivals', ms(lines, '^tap', 'Displayed .*VirtualBoardsTime'))
                     add(variant, kind + ' waits-in-queue', ms(lines, '^retrieve', '^background'))
         shot('end-' + variant)

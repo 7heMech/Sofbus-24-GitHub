@@ -41,6 +41,7 @@ def sign(variants):
     tools = sorted(os.listdir(TOOLS + '/build-tools'), key=lambda v: [int(n) for n in re.findall(r'\d+', v)])[-1]
     for variant in variants:
         run('%s/build-tools/%s/apksigner' % (TOOLS, tools), 'sign', '--ks', 'key', '--ks-pass', 'pass:android', 'apk/%s.apk' % variant, check=True)
+        print('SIGNED', variant, re.findall('SHA-256 digest: (.{12})', run('%s/build-tools/%s/apksigner' % (TOOLS, tools), 'verify', '--print-certs', 'apk/%s.apk' % variant))[:1])
 
 
 def md5(path):
@@ -215,6 +216,9 @@ def start_app():
     if not wait_log(since, '^row-favourites', 40):
         shot('missing-home')
         sys.exit('ERROR: the application is not opened')
+    # The rows are ready before the screen is visible, and an earlier tap is lost
+    wait_log(since, r'Displayed .*\.Sofbus24[ :]', 6)
+    time.sleep(0.3)
     return since
 
 
