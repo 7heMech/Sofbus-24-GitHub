@@ -1,0 +1,55 @@
+# Temporary: proves on the fork that no color is changed. Drop before a PR.
+name: Theme proof
+on:
+  push:
+    branches: ['ci/theme-refactor']
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  colors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: compare, devices: 'phone' }
+          - { mode: compare, devices: 'phone-land' }
+          - { mode: compare, devices: 'small-phone' }
+          - { mode: compare, devices: 'tablet-7' }
+          - { mode: compare, devices: 'tablet-7-land' }
+          - { mode: compare, devices: 'tablet-10' }
+          - { mode: compare, devices: 'tablet-10-land' }
+          - { mode: control, devices: 'phone' }
+          - { mode: control, devices: 'tablet-7' }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('sofbus24/build.gradle', 'sofbus24/src/test/resources/robolectric.properties') }}
+      - name: Compare the colors
+        env:
+          MODE: ${{ matrix.mode }}
+          THEME_COLORS_DEVICES: ${{ matrix.devices }}
+        run: bash .github/theme/colors.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: colors-${{ matrix.mode }}-${{ matrix.devices }}
+          path: |
+            sofbus24/build/theme-colors
+            *.log
