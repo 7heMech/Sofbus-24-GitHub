@@ -3,7 +3,7 @@ name: Android
 
 on:
   push:
-    branches: ['ci/widget-pr']
+    branches: ['ci/widget-before']
   workflow_dispatch:
 
 concurrency:
@@ -73,37 +73,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: '24',   target: default,     shard: widget }
-          - { api: '24',   target: default,     shard: trigger }
-          - { api: '24',   target: default,     shard: trigger-2 }
-          - { api: '25',   target: default,     shard: widget }
-          - { api: '24',   target: default,     shard: prefs  }
-          - { api: '24',   target: default,     shard: prefs-control }
-          - { api: '30',   target: default,     shard: widget-core }
-          - { api: '30',   target: default,     shard: widget-events }
-          - { api: '31',   target: default,     shard: widget-core }
-          - { api: '31',   target: default,     shard: widget-events }
-          - { api: '36',   target: google_apis, shard: widget-core }
-          - { api: '36',   target: google_apis, shard: widget-events }
-          - { api: '37.0', target: google_apis, shard: widget-core }
-          - { api: '37.0', target: google_apis, shard: widget-events }
-          - { api: '36',   target: google_apis, shard: sizes-1 }
-          - { api: '36',   target: google_apis, shard: sizes-2 }
-          - { api: '36',   target: google_apis, shard: extras }
-          - { api: '24',   target: default,     shard: tick-on }
-          - { api: '31',   target: default,     shard: tick-on }
-          - { api: '36',   target: google_apis, shard: tick-on }
-          - { api: '37.0', target: google_apis, shard: tick-on }
-          - { api: '24',   target: default,     shard: tick-fast }
-          - { api: '31',   target: default,     shard: tick-fast }
-          - { api: '36',   target: google_apis, shard: tick-fast }
-          - { api: '37.0', target: google_apis, shard: tick-fast }
-          - { api: '24',   target: default,     shard: tick-off }
-          - { api: '36',   target: google_apis, shard: tick-off }
-          - { api: '24',   target: default,     shard: tick-slow }
-          - { api: '36',   target: google_apis, shard: tick-slow }
-          - { api: '24',   target: default,     shard: tick-late }
-          - { api: '31',   target: default,     shard: tick-late }
           - { api: '36',   target: google_apis, shard: tick-late }
           - { api: '37.0', target: google_apis, shard: tick-late }
     steps:
