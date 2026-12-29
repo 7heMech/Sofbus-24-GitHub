@@ -1,0 +1,10 @@
+# The widgets are saved as JSON with the names of these fields. If a name changes, the widgets lose their settings after an update
+-keep class bg.znestorov.sofbus24.widget.ArrivalsWidgetData { <fields>; }
+-keep class bg.znestorov.sofbus24.widget.ArrivalsWidgetData$Arrival { <fields>; }
+-keep class bg.znestorov.sofbus24.entity.StationEntity { <init>(); <fields>; }
+
+# Android creates the settings again by the name of the class, for example when the phone is turned
+-keep class * extends android.app.Fragment { public <init>(); }
+
+# The stack traces in Google Play stay readable
+-keepattributes SourceFile,LineNumberTable
