@@ -36,15 +36,19 @@ public class ArrivalsWidget extends AppWidgetProvider {
      */
     private static final long TICK_MS = TimeUnit.SECONDS.toMillis(34);
     /**
-     * Android stops the application if a broadcast takes 10 seconds or more. A slow device also
-     * needs time to start the update.
+     * Android stops the application if a broadcast takes 60 seconds (10 if it is a foreground one).
+     * Android 15+ stops the internet of the application soon after the end of the broadcast, so a
+     * slow site needs most of this time.
      */
-    private static final long BROADCAST_MS = TimeUnit.SECONDS.toMillis(7);
+    private static final long BROADCAST_MS = TimeUnit.SECONDS.toMillis(30);
+    private static final long FOREGROUND_BROADCAST_MS = TimeUnit.SECONDS.toMillis(7);
     /**
      * The widgets that wait for the site, which may be slow, and the number of their updates. It
      * is also the lock for the settings.
      */
     private static final Map<Integer, Integer> UPDATING = new ConcurrentHashMap<>();
+
+    private long broadcastTime = BROADCAST_MS;
 
     /**
      * Get the saved {@link ArrivalsWidgetData} of all widgets. The keys are the ids of the widgets.
@@ -108,6 +112,10 @@ public class ArrivalsWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context context, Intent intent) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if ((intent.getFlags() & Intent.FLAG_RECEIVER_FOREGROUND) != 0) {
+            broadcastTime = FOREGROUND_BROADCAST_MS;
+        }
+
         if (ACTION_TICK.equals(intent.getAction())) {
             int widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
             // Nobody sees the widget while the screen is off
@@ -165,10 +173,10 @@ public class ArrivalsWidget extends AppWidgetProvider {
         });
         update.start();
 
-        // If the site is slow, the update continues after the end of the broadcast
+        // If the site is too slow, the update continues after the end of the broadcast
         new Thread(() -> {
             try {
-                update.join(BROADCAST_MS);
+                update.join(broadcastTime);
             } catch (InterruptedException e) {
                 // Nobody interrupts this thread
             } finally {
