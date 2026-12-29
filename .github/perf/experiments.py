@@ -176,6 +176,6 @@ def index(edit, P, R):
 def final(edit, P, R):
     """The sources of the pull request with the map and the first arrivals"""
     import subprocess
-    commit = 'f0cdba373c3795608714933f36f7ac3c6fd8cd1b'
+    commit = '8d8dfdb540637fcd0987cffe26c0de7123ecbf02'
     subprocess.run(['git', 'fetch', '--depth', '1', 'origin', commit], check=True)
     subprocess.run(['git', 'checkout', commit, '--', 'sofbus24'], check=True)
