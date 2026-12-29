@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "TextViewWithImages" finds these by name, so R8 thinks that they are not used and the arrivals can't be opened -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_vb_*,@string/vb_time_legend_icon,@string/vb_time_vehicle_extras_*" />
