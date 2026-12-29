@@ -171,3 +171,11 @@ def index(edit, P, R):
           '        indexed.execSQL("CREATE INDEX IF NOT EXISTS IDX_STAT_EXT_ID ON SOF_STAT (STAT_SKGT_EXT_ID)");\n'
           '        indexed.execSQL("CREATE INDEX IF NOT EXISTS IDX_VEST_STAT ON SOF_VEST (FK_VEST_STAT_ID)");\n'
           '        indexed.close();\n'))
+
+
+def final(edit, P, R):
+    """The sources of the pull request with the map and the first arrivals"""
+    import subprocess
+    commit = 'f0cdba373c3795608714933f36f7ac3c6fd8cd1b'
+    subprocess.run(['git', 'fetch', '--depth', '1', 'origin', commit], check=True)
+    subprocess.run(['git', 'checkout', commit, '--', 'sofbus24'], check=True)

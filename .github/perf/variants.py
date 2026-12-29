@@ -63,8 +63,10 @@ edit(P + 'virtualboards/RetrieveVirtualBoardsApi.java',
       '            %s\n            return (VirtualBoardsStationEntity) vbTimeStation;' % mark('parsed')),
      ('    private void processJsonResult(List<StationEntity> stations) {\n',
       '    private void processJsonResult(List<StationEntity> stations) {\n        %s\n' % mark('result')))
-edit(P + 'utils/SkgtCookiesCacheUtils.java',
-     ('            connection.getResponseCode();\n', '            %s\n            connection.getResponseCode();\n            %s\n' % (mark('cookies'), mark('cookies-end'))))
+cookies = open(P + 'utils/SkgtCookiesCacheUtils.java', encoding='utf-8').read()
+cookies, count = re.subn(r'( {12}(?:int code = )?connection\.getResponseCode\(\);\n)', lambda m: '            %s\n%s            %s\n' % (mark('cookies'), m.group(1), mark('cookies-end')), cookies)
+assert count == 1, count
+open(P + 'utils/SkgtCookiesCacheUtils.java', 'w', encoding='utf-8').write(cookies)
 edit(P + 'favorites/FavouritesStationAdapter.java',
      ('        barView.setOnClickListener(new OnClickListener() {\n            @Override\n            public void onClick(View v) {\n',
       '        barView.setOnClickListener(new OnClickListener() {\n            @Override\n            public void onClick(View v) {\n                %s\n' % mark('tap')),
