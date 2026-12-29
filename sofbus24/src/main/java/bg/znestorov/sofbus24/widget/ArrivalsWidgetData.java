@@ -97,9 +97,13 @@ class ArrivalsWidgetData {
         return now < checkedAt || now - checkedAt >= getMaxAge(now);
     }
 
-    boolean isForTheSameChoice(ArrivalsWidgetData other) {
+    /**
+     * Check if these arrivals can replace others, which were saved while these were loading
+     */
+    boolean canReplace(ArrivalsWidgetData other, long startedAt) {
         return station.getNumber().equals(other.station.getNumber())
-                && Objects.equals(line, other.line) && lineType == other.lineType;
+                && Objects.equals(line, other.line) && lineType == other.lineType
+                && (other.message != null || other.updatedAt < startedAt);
     }
 
     /**

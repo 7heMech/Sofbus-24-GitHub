@@ -191,15 +191,30 @@ public class ArrivalsWidgetTest {
     }
 
     @Test
-    public void choice_isTheSameOnlyForTheSameStationAndLine() {
+    public void refresh_replacesOnlyTheSameStationAndLine() {
         ArrivalsWidgetData data = new ArrivalsWidgetData(STATION, createVehicle("6", VehicleTypeEnum.BUS));
 
-        assertTrue(data.isForTheSameChoice(ArrivalsWidgetData.fromJson(data.toJson())));
-        assertFalse(data.isForTheSameChoice(new ArrivalsWidgetData(STATION, null)));
-        assertFalse(data.isForTheSameChoice(new ArrivalsWidgetData(
-                STATION, createVehicle("6", VehicleTypeEnum.TRAM))));
-        assertFalse(data.isForTheSameChoice(new ArrivalsWidgetData(new StationEntity(
-                "1", "0682", "", "", "", VehicleTypeEnum.BTT, ""), createVehicle("6", VehicleTypeEnum.BUS))));
+        assertTrue(data.canReplace(ArrivalsWidgetData.fromJson(data.toJson()), 1000));
+        assertFalse(data.canReplace(new ArrivalsWidgetData(STATION, null), 1000));
+        assertFalse(data.canReplace(new ArrivalsWidgetData(
+                STATION, createVehicle("6", VehicleTypeEnum.TRAM)), 1000));
+        assertFalse(data.canReplace(new ArrivalsWidgetData(new StationEntity(
+                "1", "0682", "", "", "", VehicleTypeEnum.BTT, ""), createVehicle("6", VehicleTypeEnum.BUS)), 1000));
+    }
+
+    @Test
+    public void refresh_doesNotReplaceNewerArrivals() {
+        ArrivalsWidgetData data = new ArrivalsWidgetData(STATION, null);
+        ArrivalsWidgetData other = new ArrivalsWidgetData(STATION, null);
+
+        other.updatedAt = 999;
+        assertTrue(data.canReplace(other, 1000));
+        other.updatedAt = 1001;
+        assertFalse(data.canReplace(other, 1000));
+
+        // An error is always replaced
+        other.message = "ГРЕШКА";
+        assertTrue(data.canReplace(other, 1000));
     }
 
     @Test

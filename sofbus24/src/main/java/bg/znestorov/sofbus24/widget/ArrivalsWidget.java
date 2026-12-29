@@ -15,7 +15,7 @@ import android.os.SystemClock;
 import android.widget.RemoteViews;
 
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
@@ -36,9 +36,14 @@ public class ArrivalsWidget extends AppWidgetProvider {
      */
     private static final long TICK_MS = TimeUnit.SECONDS.toMillis(34);
     /**
-     * The widgets that wait for the site, which may be slow. It is also the lock for the settings.
+     * Android stops the application if a broadcast takes 10 seconds or more
      */
-    private static final Set<Integer> UPDATING = ConcurrentHashMap.newKeySet();
+    private static final long BROADCAST_MS = TimeUnit.SECONDS.toMillis(9);
+    /**
+     * The widgets that wait for the site, which may be slow, and the number of their updates. It
+     * is also the lock for the settings.
+     */
+    private static final Map<Integer, Integer> UPDATING = new ConcurrentHashMap<>();
 
     /**
      * Get the saved {@link ArrivalsWidgetData} of all widgets. The keys are the ids of the widgets.
@@ -147,16 +152,24 @@ public class ArrivalsWidget extends AppWidgetProvider {
     private void updateInBackground(Context context, AppWidgetManager manager, int[] widgetIds,
                                     boolean isUserRefresh) {
         PendingResult pendingResult = goAsync();
+        Thread update = new Thread(() -> {
+            for (int widgetId : widgetIds) {
+                UPDATING.merge(widgetId, 1, Integer::sum);
+                try {
+                    update(context, manager, widgetId, isUserRefresh);
+                } finally {
+                    UPDATING.computeIfPresent(widgetId, (id, count) -> count == 1 ? null : count - 1);
+                }
+            }
+        });
+        update.start();
+
+        // If the site is slow, the update continues after the end of the broadcast
         new Thread(() -> {
             try {
-                for (int widgetId : widgetIds) {
-                    UPDATING.add(widgetId);
-                    try {
-                        update(context, manager, widgetId, isUserRefresh);
-                    } finally {
-                        UPDATING.remove(widgetId);
-                    }
-                }
+                update.join(BROADCAST_MS);
+            } catch (InterruptedException e) {
+                // Nobody interrupts this thread
             } finally {
                 pendingResult.finish();
             }
@@ -190,15 +203,16 @@ public class ArrivalsWidget extends AppWidgetProvider {
             return;
         }
 
+        long startedAt = System.currentTimeMillis();
         ArrivalsWidgetData data = ArrivalsWidgetData.fromJson(json);
         data.load(createLocalizedContext(context), isUserRefresh);
 
         synchronized (UPDATING) {
             // The widget may be deleted, changed or updated meanwhile. The user waits for the
-            // refresh, so it is more important than the other updates
+            // refresh, so it is ignored only if there are already newer arrivals
             String newJson = getSettings(context).getString(key, null);
             if (newJson == null || !newJson.equals(json)
-                    && !(isUserRefresh && data.isForTheSameChoice(ArrivalsWidgetData.fromJson(newJson)))) {
+                    && !(isUserRefresh && data.canReplace(ArrivalsWidgetData.fromJson(newJson), startedAt))) {
                 return;
             }
             save(context, widgetId, data);
@@ -232,7 +246,7 @@ public class ArrivalsWidget extends AppWidgetProvider {
             manager.updateAppWidget(widgetId, new RemoteViews(
                     landscape.createViews(widgetId), portrait.createViews(widgetId)));
         }
-        if (data.isOld(now) && !UPDATING.contains(widgetId)) {
+        if (data.isOld(now) && !UPDATING.containsKey(widgetId)) {
             context.sendBroadcast(createUpdateIntent(context, widgetId));
         }
     }
