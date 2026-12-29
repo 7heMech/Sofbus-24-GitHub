@@ -564,6 +564,8 @@ run_tick_fast() {
 run_tick_off() {
   local check
   start_busy_widget
+  # The emulator with Android 7.0 may go to a deep sleep together with adb, so keep only its CPU on
+  [ "$SDK" -gt 25 ] || adb shell 'echo tick_off > /sys/power/wake_lock; cat /sys/power/wake_lock'
   adb shell svc power stayon false
   adb shell input keyevent 223; sleep 2
   busy_stop 10 6
@@ -585,6 +587,20 @@ run_tick_off() {
   adb shell input keyevent 224
   for _ in $(seq 1 25); do [ "$(ticks)" = 0 ] && break; sleep 3; done
   check "a deleted widget has no timer" '^0$' "$(ticks)"
+}
+# Does adb answer while the screen is off, if there is no widget at all?
+run_tick_control() {
+  local i start
+  ensure_root
+  adb shell svc power stayon false
+  adb shell input keyevent 223
+  for i in $(seq 1 15); do
+    sleep 10; start=$(date +%s%3N)
+    adb shell true && echo "INFO: adb answers after $(($(date +%s%3N) - start)) ms" || echo "INFO: adb does not answer for $(($(date +%s%3N) - start)) ms"
+  done
+  adb shell input keyevent 224
+  start=$(date +%s%3N); adb shell true || true
+  echo "INFO: after the screen is on adb answers after $(($(date +%s%3N) - start)) ms"
 }
 # The site answers after more than 12 seconds. Android 15+ stops the internet of an application 5
 # seconds after the end of its broadcast, and then the widget shows an error or waits for its timer
@@ -830,7 +846,7 @@ REACHED_END=0
     run_widget_launcher_events
     run_widget_metro_dark
     ;;
-  tick-on|tick-off|tick-fast|tick-slow|tick-late)
+  tick-on|tick-off|tick-control|tick-fast|tick-slow|tick-late)
     favourites 1287 0012 6824
     [ "$NETWORK" = 0 ] || "run_${SHARD/-/_}"
     ;;
