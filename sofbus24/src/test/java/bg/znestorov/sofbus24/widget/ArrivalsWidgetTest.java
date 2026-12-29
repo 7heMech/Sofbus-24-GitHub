@@ -229,6 +229,24 @@ public class ArrivalsWidgetTest {
         assertFalse(data.canReplace(other, 1000));
     }
 
+    /**
+     * Android sends the tap on a widget as a foreground broadcast, which has only 10 seconds
+     */
+    @Test
+    public void refresh_isSentAgainInTheBackground() {
+        Intent tap = ArrivalsWidget.createRefreshIntent(activity, 5).setFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+        String action = tap.getAction();
+        new ArrivalsWidget().onReceive(activity, tap);
+
+        List<Intent> broadcasts = shadowOf(activity.getApplication()).getBroadcastIntents();
+        assertFalse(broadcasts.isEmpty());
+        Intent refresh = broadcasts.get(broadcasts.size() - 1);
+        assertEquals(action, refresh.getAction());
+        assertEquals(ArrivalsWidget.class.getName(), refresh.getComponent().getClassName());
+        assertEquals(5, refresh.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS)[0]);
+        assertEquals(0, refresh.getFlags() & Intent.FLAG_RECEIVER_FOREGROUND);
+    }
+
     @Test
     public void tick_continuesWithoutTheScreenOnlyIfTheWidgetExists() {
         shadowOf(activity.getSystemService(PowerManager.class)).turnScreenOn(false);
