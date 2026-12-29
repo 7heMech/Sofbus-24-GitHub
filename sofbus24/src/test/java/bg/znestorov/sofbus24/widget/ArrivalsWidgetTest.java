@@ -317,17 +317,21 @@ public class ArrivalsWidgetTest {
     }
 
     @Test
-    public void widget_threeDigitsNextToTheMinutesOnlyIfThereIsSpace() throws Exception {
-        ArrivalsWidgetData data = createDataAfter(19, 80, 102);
-        ArrivalsWidgetRenderer renderer = new ArrivalsWidgetRenderer(activity, data, new Bundle(), true);
-        List<ArrivalsWidgetData.Arrival> vehicles = data.arrivals;
+    public void widget_longNumbersNextToTheMinutesOnlyIfThereIsSpace() throws Exception {
+        assertEquals("80\n102", getSideMinutes(21, 19, 80, 102));
+        assertEquals("80", getSideMinutes(14, 19, 80, 102));
 
-        assertEquals("80\n102", ReflectionHelpers.callInstanceMethod(renderer, "getSideMinutes",
-                ReflectionHelpers.ClassParameter.from(List.class, vehicles),
-                ReflectionHelpers.ClassParameter.from(float.class, 21f)));
-        assertEquals("80", ReflectionHelpers.callInstanceMethod(renderer, "getSideMinutes",
-                ReflectionHelpers.ClassParameter.from(List.class, vehicles),
-                ReflectionHelpers.ClassParameter.from(float.class, 14f)));
+        // A night bus during the day
+        assertEquals("1036", getSideMinutes(28, 976, 1036));
+        assertEquals("", getSideMinutes(21, 976, 1036));
+    }
+
+    private String getSideMinutes(float maxWidth, int... minutes) throws Exception {
+        ArrivalsWidgetData data = createDataAfter(minutes);
+        return ReflectionHelpers.callInstanceMethod(
+                new ArrivalsWidgetRenderer(activity, data, new Bundle(), true), "getSideMinutes",
+                ReflectionHelpers.ClassParameter.from(List.class, data.arrivals),
+                ReflectionHelpers.ClassParameter.from(float.class, maxWidth));
     }
 
     @Test

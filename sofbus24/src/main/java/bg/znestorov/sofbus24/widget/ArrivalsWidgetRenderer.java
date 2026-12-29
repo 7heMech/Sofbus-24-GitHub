@@ -371,9 +371,9 @@ class ArrivalsWidgetRenderer {
     private String getSideMinutes(List<Arrival> vehicles, float maxWidth) {
         StringBuilder side = new StringBuilder();
         for (int i = 1; i <= 2 && i < vehicles.size(); i++) {
-            int minutes = getMinutes(vehicles.get(i));
-            // There may be no space for a third digit
-            if (minutes > 99 && maxWidth < 3 * SMALL_TEXT_DIGIT_WIDTH) {
+            String minutes = String.valueOf(getMinutes(vehicles.get(i)));
+            // There is always space only for two digits
+            if (minutes.length() > 2 && maxWidth < minutes.length() * SMALL_TEXT_DIGIT_WIDTH) {
                 break;
             }
             side.append(i == 1 ? "" : "\n").append(minutes);
