@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import bg.znestorov.sofbus24.databases.StationsDataSource;
@@ -34,6 +35,7 @@ class ArrivalsWidgetData {
      */
     private static final long MIN_AGE_MS = TimeUnit.SECONDS.toMillis(17);
     private static final long MIN_AGE_ALL_LINES_MS = TimeUnit.MINUTES.toMillis(2);
+    private static final long MIN_AGE_AFTER_ERROR_MS = TimeUnit.MINUTES.toMillis(1);
 
     StationEntity station;
     /**
@@ -76,14 +78,28 @@ class ArrivalsWidgetData {
      * are shown, there is almost always a close one, so the site would be overloaded.
      */
     long getMaxAge(long now) {
-        long minAge = line == null ? MIN_AGE_ALL_LINES_MS : MIN_AGE_MS;
+        long minAge = line == null ? MIN_AGE_ALL_LINES_MS
+                : checkedAt > updatedAt ? MIN_AGE_AFTER_ERROR_MS : MIN_AGE_MS;
         for (Arrival arrival : arrivals) {
             if (arrival.time >= now - ArrivalsWidgetRenderer.LATE_MS) {
                 return Math.max(minAge, Math.min(MAX_AGE_MS, (arrival.time - now) / 30));
             }
         }
 
-        return MAX_AGE_MS;
+        // If all vehicles have left, there may be new ones
+        return arrivals.isEmpty() ? MAX_AGE_MS : minAge;
+    }
+
+    /**
+     * Check if the arrivals should be loaded again. The clock of the device may be moved back.
+     */
+    boolean isOld(long now) {
+        return now < checkedAt || now - checkedAt >= getMaxAge(now);
+    }
+
+    boolean isForTheSameChoice(ArrivalsWidgetData other) {
+        return station.getNumber().equals(other.station.getNumber())
+                && Objects.equals(line, other.line) && lineType == other.lineType;
     }
 
     /**
@@ -92,9 +108,6 @@ class ArrivalsWidgetData {
      * @param isUserRefresh if the user waits for the result, so an error should be shown
      */
     void load(Context context, boolean isUserRefresh) {
-        long lastUpdatedAt = updatedAt;
-        updatedAt = System.currentTimeMillis();
-        checkedAt = updatedAt;
         try {
             StationsDataSource stationsDataSource = new StationsDataSource(context);
             stationsDataSource.open();
@@ -103,7 +116,12 @@ class ArrivalsWidgetData {
 
             // The number of the saved station is enough for the site
             station = dbStation == null ? station : dbStation;
-            setArrivals(readVehicles(context));
+            List<VehicleEntity> vehicles = readVehicles(context);
+
+            // The site may be slow, so the time is after its answer
+            updatedAt = System.currentTimeMillis();
+            checkedAt = updatedAt;
+            setArrivals(vehicles);
             if (!arrivals.isEmpty()) {
                 message = null;
             } else if (dbStation != null) {
@@ -114,13 +132,15 @@ class ArrivalsWidgetData {
                         Utils.getHtmlStationName(station.getName()) + " (" + station.getNumber() + ")")).toString();
             }
         } catch (Exception e) {
+            checkedAt = System.currentTimeMillis();
+
             // The old arrivals are still more useful than an error, for example in the metro
             if (!isUserRefresh && !arrivals.isEmpty()
-                    && arrivals.get(arrivals.size() - 1).time > updatedAt) {
-                updatedAt = lastUpdatedAt;
+                    && arrivals.get(arrivals.size() - 1).time > checkedAt) {
                 return;
             }
 
+            updatedAt = checkedAt;
             arrivals.clear();
             message = context.getString(e instanceof UnknownHostException || !Utils.haveNetworkConnection(context)
                     ? R.string.app_internet_error : R.string.app_site_error);
@@ -130,7 +150,7 @@ class ArrivalsWidgetData {
     private List<VehicleEntity> readVehicles(Context context) throws Exception {
         try {
             return RetrieveVirtualBoardsApi.readArrivals(context, station, null).getVehiclesList();
-        } catch (SocketTimeoutException e) {
+        } catch (SocketTimeoutException | UnknownHostException e) {
             throw e;
         } catch (Exception e) {
             // The site refuses old cookies, so take new ones and try once more

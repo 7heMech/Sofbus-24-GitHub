@@ -15,6 +15,8 @@ import android.os.SystemClock;
 import android.widget.RemoteViews;
 
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import bg.znestorov.sofbus24.utils.Constants;
@@ -27,18 +29,28 @@ import bg.znestorov.sofbus24.utils.LanguageChange;
  */
 public class ArrivalsWidget extends AppWidgetProvider {
 
-    private static final String ACTION_TICK = "bg.znestorov.sofbus24.widget.TICK";
+    static final String ACTION_TICK = "bg.znestorov.sofbus24.widget.TICK";
     private static final String ACTION_REFRESH = "bg.znestorov.sofbus24.widget.REFRESH";
     /**
      * Android delays the alarms with up to 75%, so the minutes are right after at most a minute
      */
     private static final long TICK_MS = TimeUnit.SECONDS.toMillis(34);
+    /**
+     * The widgets that wait for the site, which may be slow. It is also the lock for the settings.
+     */
+    private static final Set<Integer> UPDATING = ConcurrentHashMap.newKeySet();
 
     /**
      * Get the saved {@link ArrivalsWidgetData} of all widgets. The keys are the ids of the widgets.
      */
     static SharedPreferences getSettings(Context context) {
         return context.getSharedPreferences("arrivals_widget", Context.MODE_PRIVATE);
+    }
+
+    static void save(Context context, int widgetId, ArrivalsWidgetData data) {
+        synchronized (UPDATING) {
+            getSettings(context).edit().putString(String.valueOf(widgetId), data.toJson()).apply();
+        }
     }
 
     static Intent createUpdateIntent(Context context, int widgetId) {
@@ -95,7 +107,7 @@ public class ArrivalsWidget extends AppWidgetProvider {
             // Nobody sees the widget while the screen is off
             if (((PowerManager) context.getSystemService(Context.POWER_SERVICE)).isInteractive()) {
                 draw(context, manager, widgetId);
-            } else {
+            } else if (getSettings(context).contains(String.valueOf(widgetId))) {
                 scheduleTick(context, widgetId, TICK_MS);
             }
         } else if (ACTION_REFRESH.equals(intent.getAction())) {
@@ -138,7 +150,12 @@ public class ArrivalsWidget extends AppWidgetProvider {
         new Thread(() -> {
             try {
                 for (int widgetId : widgetIds) {
-                    update(context, manager, widgetId, isUserRefresh);
+                    UPDATING.add(widgetId);
+                    try {
+                        update(context, manager, widgetId, isUserRefresh);
+                    } finally {
+                        UPDATING.remove(widgetId);
+                    }
                 }
             } finally {
                 pendingResult.finish();
@@ -154,11 +171,13 @@ public class ArrivalsWidget extends AppWidgetProvider {
 
     @Override
     public void onDeleted(Context context, int[] widgetIds) {
-        SharedPreferences.Editor editor = getSettings(context).edit();
-        for (int widgetId : widgetIds) {
-            editor.remove(String.valueOf(widgetId));
+        synchronized (UPDATING) {
+            SharedPreferences.Editor editor = getSettings(context).edit();
+            for (int widgetId : widgetIds) {
+                editor.remove(String.valueOf(widgetId));
+            }
+            editor.apply();
         }
-        editor.apply();
     }
 
     private static void update(Context context, AppWidgetManager manager, int widgetId,
@@ -174,11 +193,17 @@ public class ArrivalsWidget extends AppWidgetProvider {
         ArrivalsWidgetData data = ArrivalsWidgetData.fromJson(json);
         data.load(createLocalizedContext(context), isUserRefresh);
 
-        // The widget may be deleted or changed meanwhile
-        if (json.equals(getSettings(context).getString(key, null))) {
-            getSettings(context).edit().putString(key, data.toJson()).apply();
-            draw(context, manager, widgetId);
+        synchronized (UPDATING) {
+            // The widget may be deleted, changed or updated meanwhile. The user waits for the
+            // refresh, so it is more important than the other updates
+            String newJson = getSettings(context).getString(key, null);
+            if (newJson == null || !newJson.equals(json)
+                    && !(isUserRefresh && data.isForTheSameChoice(ArrivalsWidgetData.fromJson(newJson)))) {
+                return;
+            }
+            save(context, widgetId, data);
         }
+        draw(context, manager, widgetId);
     }
 
     /**
@@ -195,18 +220,19 @@ public class ArrivalsWidget extends AppWidgetProvider {
 
         long now = System.currentTimeMillis();
         long maxAge = data.getMaxAge(now);
-        scheduleTick(context, widgetId, Math.min(TICK_MS, maxAge));
+        // A message has no minutes for counting down
+        scheduleTick(context, widgetId, data.message == null ? Math.min(TICK_MS, maxAge) : maxAge);
 
         Context localizedContext = createLocalizedContext(context);
         Bundle options = manager.getAppWidgetOptions(widgetId);
         ArrivalsWidgetRenderer portrait = new ArrivalsWidgetRenderer(localizedContext, data, options, true);
         ArrivalsWidgetRenderer landscape = new ArrivalsWidgetRenderer(localizedContext, data, options, false);
-        boolean haveAllLeft = data.message == null && portrait.isEmpty();
-        if (!haveAllLeft) {
+        // If all vehicles have left, wait for the new ones
+        if (data.message != null || !portrait.isEmpty()) {
             manager.updateAppWidget(widgetId, new RemoteViews(
                     landscape.createViews(widgetId), portrait.createViews(widgetId)));
         }
-        if (haveAllLeft || now - data.checkedAt >= maxAge) {
+        if (data.isOld(now) && !UPDATING.contains(widgetId)) {
             context.sendBroadcast(createUpdateIntent(context, widgetId));
         }
     }

@@ -330,8 +330,7 @@ public class ArrivalsWidgetActivity extends Activity {
     }
 
     private void save() {
-        ArrivalsWidget.getSettings(this).edit().putString(String.valueOf(widgetId),
-                new ArrivalsWidgetData(chosen.station, line).toJson()).apply();
+        ArrivalsWidget.save(this, widgetId, new ArrivalsWidgetData(chosen.station, line));
         sendBroadcast(ArrivalsWidget.createUpdateIntent(this, widgetId));
 
         setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId));

@@ -1,13 +1,18 @@
 package bg.znestorov.sofbus24.widget;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.appwidget.AppWidgetManager;
+import android.content.Intent;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.preference.PreferenceManager;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,6 +23,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.shadows.ShadowAlarmManager;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -157,6 +163,59 @@ public class ArrivalsWidgetTest {
         assertEquals(239, getMaxAge(null, "12:00"));
         assertEquals(120, getMaxAge(null, "10:05"));
         assertEquals(300, getMaxAge(null));
+
+        // All vehicles have left or only the first one
+        assertEquals(17, getMaxAge(line, "09:55"));
+        assertEquals(39, getMaxAge(line, "09:55", "10:20"));
+    }
+
+    @Test
+    public void maxAge_isLongerAfterAnError() {
+        ArrivalsWidgetData data = createData(createVehicle("204", VehicleTypeEnum.BUS), 10, 0,
+                createVehicle("204", VehicleTypeEnum.BUS, "10:05"));
+        data.checkedAt = data.updatedAt + 1000;
+
+        assertEquals(60, data.getMaxAge(data.checkedAt) / 1000);
+    }
+
+    @Test
+    public void old_afterTheAgeOrWhenTheClockIsMovedBack() {
+        ArrivalsWidgetData data = createData(createVehicle("204", VehicleTypeEnum.BUS), 10, 0,
+                createVehicle("204", VehicleTypeEnum.BUS, "10:05"));
+        data.checkedAt = data.updatedAt;
+
+        assertFalse(data.isOld(data.checkedAt));
+        assertFalse(data.isOld(data.checkedAt + 16_000));
+        assertTrue(data.isOld(data.checkedAt + 17_000));
+        assertTrue(data.isOld(data.checkedAt - 1000));
+    }
+
+    @Test
+    public void choice_isTheSameOnlyForTheSameStationAndLine() {
+        ArrivalsWidgetData data = new ArrivalsWidgetData(STATION, createVehicle("6", VehicleTypeEnum.BUS));
+
+        assertTrue(data.isForTheSameChoice(ArrivalsWidgetData.fromJson(data.toJson())));
+        assertFalse(data.isForTheSameChoice(new ArrivalsWidgetData(STATION, null)));
+        assertFalse(data.isForTheSameChoice(new ArrivalsWidgetData(
+                STATION, createVehicle("6", VehicleTypeEnum.TRAM))));
+        assertFalse(data.isForTheSameChoice(new ArrivalsWidgetData(new StationEntity(
+                "1", "0682", "", "", "", VehicleTypeEnum.BTT, ""), createVehicle("6", VehicleTypeEnum.BUS))));
+    }
+
+    @Test
+    public void tick_continuesWithoutTheScreenOnlyIfTheWidgetExists() {
+        shadowOf(activity.getSystemService(PowerManager.class)).turnScreenOn(false);
+        ShadowAlarmManager alarms = shadowOf(activity.getSystemService(AlarmManager.class));
+        Intent tick = new Intent(ArrivalsWidget.ACTION_TICK).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 5);
+
+        ArrivalsWidget.save(activity, 5, new ArrivalsWidgetData(STATION, null));
+        new ArrivalsWidget().onReceive(activity, tick);
+        assertNotNull(alarms.getNextScheduledAlarm());
+        assertNull(alarms.getNextScheduledAlarm());
+
+        new ArrivalsWidget().onDeleted(activity, new int[]{5});
+        new ArrivalsWidget().onReceive(activity, tick);
+        assertNull(alarms.getNextScheduledAlarm());
     }
 
     /**
