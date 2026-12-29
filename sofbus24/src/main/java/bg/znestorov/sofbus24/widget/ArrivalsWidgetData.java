@@ -98,12 +98,13 @@ class ArrivalsWidgetData {
     }
 
     /**
-     * Check if these arrivals can replace others, which were saved while these were loading
+     * Check if these arrivals can replace others, which were saved while these were loading. The
+     * arrivals are more useful than any message.
      */
     boolean canReplace(ArrivalsWidgetData other, long startedAt) {
         return station.getNumber().equals(other.station.getNumber())
                 && Objects.equals(line, other.line) && lineType == other.lineType
-                && (other.message != null || other.updatedAt < startedAt);
+                && (other.updatedAt < startedAt || message == null && other.message != null);
     }
 
     /**
@@ -193,9 +194,12 @@ class ArrivalsWidgetData {
         calendar.set(Calendar.MILLISECOND, 0);
 
         // A time that is more than an hour back is on the next day, for example the first night bus.
-        // The rule is the same in Utils.getTimeDifference().
+        // A smaller difference is a vehicle that is late, also when the midnight is between both
+        // times. The rule is the same in Utils.getTimeDifference().
         if (calendar.getTimeInMillis() < updatedAt - TimeUnit.HOURS.toMillis(1)) {
             calendar.add(Calendar.DATE, 1);
+        } else if (calendar.getTimeInMillis() > updatedAt + TimeUnit.HOURS.toMillis(23)) {
+            calendar.add(Calendar.DATE, -1);
         }
 
         return calendar.getTimeInMillis();

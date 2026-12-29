@@ -36,9 +36,10 @@ public class ArrivalsWidget extends AppWidgetProvider {
      */
     private static final long TICK_MS = TimeUnit.SECONDS.toMillis(34);
     /**
-     * Android stops the application if a broadcast takes 10 seconds or more
+     * Android stops the application if a broadcast takes 10 seconds or more. A slow device also
+     * needs time to start the update.
      */
-    private static final long BROADCAST_MS = TimeUnit.SECONDS.toMillis(9);
+    private static final long BROADCAST_MS = TimeUnit.SECONDS.toMillis(7);
     /**
      * The widgets that wait for the site, which may be slow, and the number of their updates. It
      * is also the lock for the settings.
@@ -154,11 +155,11 @@ public class ArrivalsWidget extends AppWidgetProvider {
         PendingResult pendingResult = goAsync();
         Thread update = new Thread(() -> {
             for (int widgetId : widgetIds) {
-                UPDATING.merge(widgetId, 1, Integer::sum);
+                countUpdates(widgetId, 1);
                 try {
                     update(context, manager, widgetId, isUserRefresh);
                 } finally {
-                    UPDATING.computeIfPresent(widgetId, (id, count) -> count == 1 ? null : count - 1);
+                    countUpdates(widgetId, -1);
                 }
             }
         });
@@ -174,6 +175,18 @@ public class ArrivalsWidget extends AppWidgetProvider {
                 pendingResult.finish();
             }
         }).start();
+    }
+
+    private static void countUpdates(int widgetId, int change) {
+        synchronized (UPDATING) {
+            Integer count = UPDATING.get(widgetId);
+            int newCount = (count == null ? 0 : count) + change;
+            if (newCount == 0) {
+                UPDATING.remove(widgetId);
+            } else {
+                UPDATING.put(widgetId, newCount);
+            }
+        }
     }
 
     @Override
@@ -209,7 +222,7 @@ public class ArrivalsWidget extends AppWidgetProvider {
 
         synchronized (UPDATING) {
             // The widget may be deleted, changed or updated meanwhile. The user waits for the
-            // refresh, so it is ignored only if there are already newer arrivals
+            // refresh, so it is ignored only if there is already something newer
             String newJson = getSettings(context).getString(key, null);
             if (newJson == null || !newJson.equals(json)
                     && !(isUserRefresh && data.canReplace(ArrivalsWidgetData.fromJson(newJson), startedAt))) {

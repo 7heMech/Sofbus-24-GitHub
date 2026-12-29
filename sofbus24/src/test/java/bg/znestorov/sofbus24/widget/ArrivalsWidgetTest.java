@@ -24,6 +24,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.shadows.ShadowAlarmManager;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -136,6 +137,15 @@ public class ArrivalsWidgetTest {
         assertEquals(15 * 60 * 1000, data.arrivals.get(1).time - data.arrivals.get(0).time);
     }
 
+    @Test
+    public void arrivals_beforeMidnightAreOnThePreviousDay() {
+        ArrivalsWidgetData data = createData(null, 0, 0,
+                createVehicle("N1", VehicleTypeEnum.BUS, "23:59", "24:05"));
+
+        assertEquals(Arrays.asList("N1 23:59", "N1 00:05"), getArrivals(data));
+        assertEquals(6 * 60 * 1000, data.arrivals.get(1).time - data.arrivals.get(0).time);
+    }
+
     /**
      * The widget is loaded again when all vehicles have left, so a night bus that is known during
      * the day should not look like one of them
@@ -203,7 +213,7 @@ public class ArrivalsWidgetTest {
     }
 
     @Test
-    public void refresh_doesNotReplaceNewerArrivals() {
+    public void refresh_doesNotReplaceSomethingNewer() {
         ArrivalsWidgetData data = new ArrivalsWidgetData(STATION, null);
         ArrivalsWidgetData other = new ArrivalsWidgetData(STATION, null);
 
@@ -212,9 +222,11 @@ public class ArrivalsWidgetTest {
         other.updatedAt = 1001;
         assertFalse(data.canReplace(other, 1000));
 
-        // An error is always replaced
-        other.message = "ГРЕШКА";
+        // The arrivals are more useful than a newer message, but an error is not
+        other.message = "НЯМА ПРИСТИГАНИЯ";
         assertTrue(data.canReplace(other, 1000));
+        data.message = "ГРЕШКА";
+        assertFalse(data.canReplace(other, 1000));
     }
 
     @Test
@@ -305,6 +317,20 @@ public class ArrivalsWidgetTest {
     }
 
     @Test
+    public void widget_threeDigitsNextToTheMinutesOnlyIfThereIsSpace() throws Exception {
+        ArrivalsWidgetData data = createDataAfter(19, 80, 102);
+        ArrivalsWidgetRenderer renderer = new ArrivalsWidgetRenderer(activity, data, new Bundle(), true);
+        List<ArrivalsWidgetData.Arrival> vehicles = data.arrivals;
+
+        assertEquals("80\n102", ReflectionHelpers.callInstanceMethod(renderer, "getSideMinutes",
+                ReflectionHelpers.ClassParameter.from(List.class, vehicles),
+                ReflectionHelpers.ClassParameter.from(float.class, 21f)));
+        assertEquals("80", ReflectionHelpers.callInstanceMethod(renderer, "getSideMinutes",
+                ReflectionHelpers.ClassParameter.from(List.class, vehicles),
+                ReflectionHelpers.ClassParameter.from(float.class, 14f)));
+    }
+
+    @Test
     public void widget_vehiclesThatHaveLeftAreNotShown() {
         ArrivalsWidgetData data = new ArrivalsWidgetData(STATION, null);
         data.updatedAt = System.currentTimeMillis() - 10 * 60 * 1000;
@@ -323,6 +349,15 @@ public class ArrivalsWidgetTest {
      * Draw a widget with one bus after 5, 12 and 40 minutes
      */
     private View drawWidget(int width, int height) throws Exception {
+        ArrivalsWidgetData data = createDataAfter(5, 12, 40);
+        Bundle options = new Bundle();
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height);
+        return new ArrivalsWidgetRenderer(activity, data, options, true).createViews(1)
+                .apply(activity, new FrameLayout(activity));
+    }
+
+    private static ArrivalsWidgetData createDataAfter(int... minutes) throws Exception {
         // The minutes should not change during the test
         long left = 60000 - System.currentTimeMillis() % 60000;
         if (left < 5000) {
@@ -331,14 +366,12 @@ public class ArrivalsWidgetTest {
 
         ArrivalsWidgetData data = new ArrivalsWidgetData(STATION, null);
         data.updatedAt = System.currentTimeMillis();
-        data.setArrivals(Collections.singletonList(createVehicle("204", VehicleTypeEnum.BUS,
-                getTime(5, "kk:mm"), getTime(12, "kk:mm"), getTime(40, "kk:mm"))));
-
-        Bundle options = new Bundle();
-        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width);
-        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height);
-        return new ArrivalsWidgetRenderer(activity, data, options, true).createViews(1)
-                .apply(activity, new FrameLayout(activity));
+        String[] times = new String[minutes.length];
+        for (int i = 0; i < minutes.length; i++) {
+            times[i] = getTime(minutes[i], "kk:mm");
+        }
+        data.setArrivals(Collections.singletonList(createVehicle("204", VehicleTypeEnum.BUS, times)));
+        return data;
     }
 
     private static String getTime(int minutes, String format) {
