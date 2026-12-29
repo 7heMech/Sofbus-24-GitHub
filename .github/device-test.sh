@@ -587,7 +587,7 @@ run_tick_off() {
   check "a deleted widget has no timer" '^0$' "$(ticks)"
 }
 # The site answers after more than 12 seconds. Android 15+ stops the internet of an application 5
-# seconds after the end of its broadcast, and then the widget shows an error for the internet
+# seconds after the end of its broadcast, and then the widget shows an error or waits for its timer
 run_tick_late() {
   local check start blocked
   start_busy_widget
@@ -601,7 +601,9 @@ run_tick_late() {
     check "nothing is loaded for $blocked seconds" "^$check\$" "$(checked_at)"
     adb shell 'iptables -D OUTPUT -p tcp --dport 443 -j DROP; ip6tables -D OUTPUT -p tcp --dport 443 -j DROP'
     wait_load "$check" 40 || true
-    echo "INFO: the site is blocked for $blocked seconds, the answer is after $((SECONDS - start))"
+    # Every address of the site is tried for 10 seconds, so the answer may be a little later
+    check "the site is blocked for $blocked seconds, the answer is after $((SECONDS - start))" '^yes$' \
+      "$([ $((SECONDS - start)) -le $((blocked + 11)) ] && echo yes || echo no)"
     UI=$(screen); shot "tick-late-$blocked"
     check "the arrivals of a slow site are shown" 'resource-id="[^"]*arrivals_widget_minutes"' "$UI"
     absent "a slow site is not an error" 'resource-id="[^"]*arrivals_widget_text"'
